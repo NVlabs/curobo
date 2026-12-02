@@ -633,6 +633,165 @@ def render_tables(summary: dict[str, Any]) -> str:
     return "\n\n".join(sections) + "\n\n" if sections else ""
 
 
+def build_executable(output: Path) -> Path:
+    """Configure and build ``curobo_benchmark`` for the visible GPU."""
+    import torch
+
+    build = output / "build"
+    capability = torch.cuda.get_device_capability()
+    run(
+        [
+            "cmake",
+            "-S",
+            "cpp_runtime/benchmarks",
+            "-B",
+            str(build),
+            "-DCMAKE_BUILD_TYPE=Release",
+            f"-DCMAKE_CUDA_ARCHITECTURES={capability[0]}{capability[1]}",
+            "-DBUILD_TESTING=OFF",
+        ],
+        output / "configure.log",
+    )
+    run(["cmake", "--build", str(build), "-j", "4"], output / "build.log")
+    return build / "curobo_benchmark"
+
+
+def execute(
+    output: Path,
+    executable: Path,
+    datasets: dict[str, Any],
+    cases: list[dict[str, Any]],
+    provenance: dict[str, Any],
+    profile: str | None,
+    disable_inverse_dynamics: bool,
+    partial: bool,
+) -> None:
+    """Run prepared motion and IK inputs natively and write the scored summary."""
+    summary: dict[str, Any] = {
+        "backend": "C++ runtime",
+        "profile": profile,
+        "cuda_graph": True,
+        "timeopt": True,
+        "partial": partial,
+        "motion": {},
+        "ik": {},
+    }
+    if datasets:
+        first = next(iter(datasets.values()))
+        summary["motion_num_knots"] = first["num_knots"]
+        summary["motion_inverse_dynamics"] = not disable_inverse_dynamics
+        summary["motion_scene_capacities"] = {
+            "cuboid": first["max_cuboids"],
+            "capsule": 0,
+            "cylinder": 0,
+            "mesh": 0,
+            "voxel": 0,
+        }
+        summary["motion_interpolation_buffer_size"] = first["interpolation_buffer_size"]
+    for has_payload in (False, True):
+        if not datasets:
+            break
+        for name, dataset in datasets.items():
+            stem = f"{name}_{'3kg' if has_payload else '0kg'}"
+            print(f"Running {stem}: {dataset['count']} problems", flush=True)
+            run_native(
+                [
+                    str(executable),
+                    "motion",
+                    dataset["artifact"],
+                    dataset["input"],
+                    str(output / f"{stem}.jsonl"),
+                    str(int(has_payload)),
+                    "0",
+                    str(dataset["max_cuboids"]),
+                    str(dataset["num_knots"]),
+                    *(["--disable-inverse-dynamics"] if disable_inverse_dynamics else []),
+                ],
+                output / f"{stem}.log",
+                profile,
+            )
+        summary["motion"]["3kg" if has_payload else "0kg"] = aggregate_motion(
+            output, datasets, has_payload
+        )
+        save_json(output / "summary.json", summary)
+    for case in cases:
+        print(f"Running {case['name']}: 500 IK queries", flush=True)
+        path = output / f"{case['name']}.jsonl"
+        run_native(
+            [
+                str(executable),
+                "ik",
+                case["artifact"],
+                case["input"],
+                str(path),
+                str(int(case["collision_free"])),
+                case["config"],
+            ],
+            output / f"{case['name']}.log",
+            profile,
+        )
+        summary["ik"][case["name"]] = aggregate_ik(read_records(path, 500))
+        save_json(output / "summary.json", summary)
+    provenance["completed_utc"] = datetime.now(timezone.utc).isoformat()
+    provenance["executable_sha256"] = sha256(executable)
+    provenance["results"] = {
+        p.name: sha256(p) for p in output.iterdir() if p.suffix in (".jsonl", ".f32")
+    }
+    save_json(output / "provenance.json", provenance)
+    (output / "tables.rst").write_text(render_tables(summary))
+    print(json.dumps(summary, indent=2), flush=True)
+
+
+def run_prepared(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None:
+    """Build the executable on this device and run an earlier ``--prepare-only`` output.
+
+    Preparation with ``--target-device`` exports artifacts for another GPU and stops. On
+    that GPU, this mode builds ``curobo_benchmark``, checks that the checkout and the
+    device match the preparation, and runs the recorded inputs without exporting again.
+    """
+    output = args.output.resolve()
+    try:
+        inputs = json.loads((output / "inputs.json").read_text())
+        provenance = json.loads((output / "provenance.json").read_text())
+    except FileNotFoundError as error:
+        parser.error(f"--run-prepared needs a --prepare-only output; missing {error.filename}")
+    if source_provenance()["runtime_source_sha256"] != provenance.get("runtime_source_sha256"):
+        parser.error(
+            "runtime sources differ from the preparation; prepare again with this checkout"
+        )
+    target_path = output / "target_device.json"
+    if target_path.exists():
+        import torch
+
+        from cpp_runtime.robot.tools.export_device import ExportDevice
+
+        prepared = ExportDevice.from_file(target_path)
+        local = ExportDevice.current(torch.cuda.current_device())
+        limits = ("arch", "sm_count", "max_shared_memory_per_block")
+        if any(getattr(prepared, name) != getattr(local, name) for name in limits):
+            parser.error(
+                f"inputs were prepared for {prepared.name} ({prepared.arch}); "
+                f"this device is {local.name} ({local.arch})"
+            )
+    provenance["run_prepared"] = {
+        "started_utc": datetime.now(timezone.utc).isoformat(),
+        "suite": args.suite,
+        "gpu": run(["nvidia-smi"]),
+        "command": sys.argv,
+    }
+    save_json(output / "provenance.json", provenance)
+    execute(
+        output,
+        build_executable(output),
+        inputs["motion"] if args.suite != "ik" else {},
+        inputs["ik"] if args.suite != "motion" else [],
+        provenance,
+        args.profile,
+        disable_inverse_dynamics=inputs.get("motion_inverse_dynamics") is False,
+        partial=provenance.get("max_problems", 0) > 0,
+    )
+
+
 def main() -> None:
     """Build, prepare, run and summarize the selected native benchmark suite."""
     from curobo._src.types.spline_layout import MAX_SPLINE_KNOTS, MIN_TRAJOPT_KNOTS
@@ -654,6 +813,11 @@ def main() -> None:
         help="prepare artifacts for a device JSON; requires --prepare-only and skips host build",
     )
     parser.add_argument(
+        "--run-prepared",
+        action="store_true",
+        help="build the executable here and run an earlier --prepare-only output in --output",
+    )
+    parser.add_argument(
         "--profile",
         choices=("node", "graph"),
         help="Trace the first 50 warmed calls per case; profiled times are diagnostic only",
@@ -670,6 +834,14 @@ def main() -> None:
         help=f"Fixed spatial control count for motion ({MIN_TRAJOPT_KNOTS}..{MAX_SPLINE_KNOTS})",
     )
     args = parser.parse_args()
+    if args.run_prepared:
+        if args.prepare_only or args.target_device is not None or args.ik_input_dir is not None:
+            parser.error(
+                "--run-prepared runs the recorded inputs; "
+                "omit --prepare-only, --target-device and --ik-input-dir"
+            )
+        run_prepared(args, parser)
+        return
     if args.target_device is not None and not args.prepare_only:
         parser.error(
             "--target-device requires --prepare-only; run the C++ executable on the target"
@@ -704,26 +876,11 @@ def main() -> None:
         }
     )
     save_json(output / "provenance.json", provenance)
-    build = output / "build"
-    import torch
-
-    if args.target_device is None:
-        capability = torch.cuda.get_device_capability()
-        run(
-            [
-                "cmake",
-                "-S",
-                "cpp_runtime/benchmarks",
-                "-B",
-                str(build),
-                "-DCMAKE_BUILD_TYPE=Release",
-                f"-DCMAKE_CUDA_ARCHITECTURES={capability[0]}{capability[1]}",
-                "-DBUILD_TESTING=OFF",
-            ],
-            output / "configure.log",
-        )
-        run(["cmake", "--build", str(build), "-j", "4"], output / "build.log")
-    executable = build / "curobo_benchmark"
+    executable = (
+        build_executable(output)
+        if args.target_device is None
+        else output / "build" / "curobo_benchmark"
+    )
     source_hash = provenance["runtime_source_sha256"]
     datasets = (
         prepare_motion(
@@ -763,80 +920,16 @@ def main() -> None:
     )
     if args.prepare_only:
         return
-    summary: dict[str, Any] = {
-        "backend": "C++ runtime",
-        "profile": args.profile,
-        "cuda_graph": True,
-        "timeopt": True,
-        "partial": args.max_problems > 0,
-        "motion": {},
-        "ik": {},
-    }
-    if datasets:
-        summary["motion_num_knots"] = args.num_knots
-        summary["motion_inverse_dynamics"] = not args.disable_inverse_dynamics
-        summary["motion_scene_capacities"] = {
-            "cuboid": next(iter(datasets.values()))["max_cuboids"],
-            "capsule": 0,
-            "cylinder": 0,
-            "mesh": 0,
-            "voxel": 0,
-        }
-        summary["motion_interpolation_buffer_size"] = next(iter(datasets.values()))[
-            "interpolation_buffer_size"
-        ]
-    for has_payload in (False, True):
-        if not datasets:
-            break
-        for name, dataset in datasets.items():
-            stem = f"{name}_{'3kg' if has_payload else '0kg'}"
-            print(f"Running {stem}: {dataset['count']} problems", flush=True)
-            run_native(
-                [
-                    str(executable),
-                    "motion",
-                    dataset["artifact"],
-                    dataset["input"],
-                    str(output / f"{stem}.jsonl"),
-                    str(int(has_payload)),
-                    "0",
-                    str(dataset["max_cuboids"]),
-                    str(dataset["num_knots"]),
-                    *(["--disable-inverse-dynamics"] if args.disable_inverse_dynamics else []),
-                ],
-                output / f"{stem}.log",
-                args.profile,
-            )
-        summary["motion"]["3kg" if has_payload else "0kg"] = aggregate_motion(
-            output, datasets, has_payload
-        )
-        save_json(output / "summary.json", summary)
-    for case in cases:
-        print(f"Running {case['name']}: 500 IK queries", flush=True)
-        path = output / f"{case['name']}.jsonl"
-        run_native(
-            [
-                str(executable),
-                "ik",
-                case["artifact"],
-                case["input"],
-                str(path),
-                str(int(case["collision_free"])),
-                case["config"],
-            ],
-            output / f"{case['name']}.log",
-            args.profile,
-        )
-        summary["ik"][case["name"]] = aggregate_ik(read_records(path, 500))
-        save_json(output / "summary.json", summary)
-    provenance["completed_utc"] = datetime.now(timezone.utc).isoformat()
-    provenance["executable_sha256"] = sha256(executable)
-    provenance["results"] = {
-        p.name: sha256(p) for p in output.iterdir() if p.suffix in (".jsonl", ".f32")
-    }
-    save_json(output / "provenance.json", provenance)
-    (output / "tables.rst").write_text(render_tables(summary))
-    print(json.dumps(summary, indent=2), flush=True)
+    execute(
+        output,
+        executable,
+        datasets,
+        cases,
+        provenance,
+        args.profile,
+        disable_inverse_dynamics=args.disable_inverse_dynamics,
+        partial=args.max_problems > 0,
+    )
 
 
 if __name__ == "__main__":
