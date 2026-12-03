@@ -25,6 +25,9 @@ if str(CUROBO_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(CUROBO_REPOSITORY_ROOT))
 
 from cpp_runtime.robot.tools.export_device import ExportDevice  # noqa: E402
+from curobo._src.curobolib.backends.cuda_core_backend.util import (  # noqa: E402
+    get_device_max_shared_memory,
+)
 
 MAX_RRT_PLANS = 128
 
@@ -746,11 +749,7 @@ def compile_lbfgs_kernels(
         if items_per_thread == 0:
             raise ValueError("L-BFGS optimization dimension exceeds the native kernel limit")
         if target is None:
-            properties = torch.cuda.get_device_properties(optimizer.device_cfg.device)
-            device_shared_memory = int(
-                getattr(properties, "shared_memory_per_block_optin", 0)
-                or properties.shared_memory_per_block
-            )
+            device_shared_memory = get_device_max_shared_memory(optimizer.device_cfg.device)
         else:
             device_shared_memory = target.max_shared_memory_per_block
         _, use_shared_history, lbfgs_shared = LBFGSLaunchCfg.calculate_config(
