@@ -580,3 +580,140 @@ def test_native_profiling_keeps_the_public_driver(
     assert calls[-1][:2] == ["nsys", "profile"]
     assert "--cuda-graph-trace=node" in calls[-1]
     assert calls[-1][-len(command) - 1 :] == [*command, "--profile"]
+
+
+def _prepared_output(tmp_path: Path, runtime_hash: str = "source") -> Path:
+    """Write the files a --prepare-only run leaves, with one IK case."""
+    output = tmp_path / "prepared"
+    output.mkdir()
+    case = {
+        "name": "franka_pose_only",
+        "artifact": str(output / "artifacts" / "franka"),
+        "input": str(output / "franka_pose_only.txt"),
+        "collision_free": False,
+        "config": str(output / "franka_pose_only_config.txt"),
+    }
+    (output / "inputs.json").write_text(
+        json.dumps({"motion": {}, "ik": [case], "motion_inverse_dynamics": None})
+    )
+    (output / "provenance.json").write_text(
+        json.dumps({"runtime_source_sha256": runtime_hash, "max_problems": 0})
+    )
+    return output
+
+
+@pytest.mark.parametrize("flag", [["--prepare-only"], ["--target-device", "orin.json"]])
+def test_run_prepared_rejects_preparation_flags(
+    benchmark: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flag: list[str]
+) -> None:
+    """Running prepared inputs does not combine with preparing new ones."""
+    import sys
+
+    monkeypatch.setattr(sys, "argv", [
+        "run_benchmarks.py", "--output", str(tmp_path), "--run-prepared", *flag
+    ])
+    monkeypatch.setattr(benchmark, "run_prepared", lambda *args: pytest.fail("already running"))
+    with pytest.raises(SystemExit) as error:
+        benchmark.main()
+    assert error.value.code == 2
+
+
+def test_run_prepared_requires_prepared_output(
+    benchmark: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A directory without recorded inputs is rejected before any build."""
+    import sys
+
+    monkeypatch.setattr(sys, "argv", [
+        "run_benchmarks.py", "--output", str(tmp_path), "--run-prepared"
+    ])
+    monkeypatch.setattr(benchmark, "build_executable", lambda output: pytest.fail("built"))
+    with pytest.raises(SystemExit) as error:
+        benchmark.main()
+    assert error.value.code == 2
+
+
+def test_run_prepared_rejects_changed_sources(
+    benchmark: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Artifacts exported from other runtime sources are not executed."""
+    import sys
+
+    output = _prepared_output(tmp_path, runtime_hash="prepared")
+    monkeypatch.setattr(sys, "argv", [
+        "run_benchmarks.py", "--output", str(output), "--run-prepared"
+    ])
+    monkeypatch.setattr(
+        benchmark, "source_provenance", lambda: {"runtime_source_sha256": "edited"}
+    )
+    monkeypatch.setattr(benchmark, "build_executable", lambda output: pytest.fail("built"))
+    with pytest.raises(SystemExit) as error:
+        benchmark.main()
+    assert error.value.code == 2
+
+
+def test_run_prepared_rejects_other_device(
+    benchmark: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Inputs prepared for one GPU do not run on a GPU with other limits."""
+    import sys
+
+    import torch
+
+    from cpp_runtime.robot.tools.export_device import ExportDevice
+
+    output = _prepared_output(tmp_path)
+    target = ExportDevice("Orin", "sm_87", 8, 166912).to_dict()
+    (output / "target_device.json").write_text(json.dumps(target))
+    monkeypatch.setattr(sys, "argv", [
+        "run_benchmarks.py", "--output", str(output), "--run-prepared"
+    ])
+    monkeypatch.setattr(
+        benchmark, "source_provenance", lambda: {"runtime_source_sha256": "source"}
+    )
+    monkeypatch.setattr(torch.cuda, "current_device", lambda: 0)
+    other = ExportDevice("Thor", "sm_110", 20, 232448)
+    monkeypatch.setattr(ExportDevice, "current", classmethod(lambda cls, ordinal=0: other))
+    monkeypatch.setattr(benchmark, "build_executable", lambda output: pytest.fail("built"))
+    with pytest.raises(SystemExit) as error:
+        benchmark.main()
+    assert error.value.code == 2
+
+
+def test_run_prepared_runs_recorded_inputs(
+    benchmark: ModuleType, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The recorded IK case runs with the locally built executable and is scored."""
+    import sys
+
+    output = _prepared_output(tmp_path)
+    executable = tmp_path / "curobo_benchmark"
+    executable.write_text("binary")
+    monkeypatch.setattr(sys, "argv", [
+        "run_benchmarks.py", "--output", str(output), "--run-prepared", "--suite", "ik"
+    ])
+    monkeypatch.setattr(
+        benchmark, "source_provenance", lambda: {"runtime_source_sha256": "source"}
+    )
+    monkeypatch.setattr(benchmark, "run", lambda command, log=None: "gpu")
+    monkeypatch.setattr(benchmark, "build_executable", lambda output: executable)
+    commands = []
+
+    def native(command: list[str], log: Path, profile: str | None) -> None:
+        """Write one successful 500-query IK result for the recorded case."""
+        commands.append(command)
+        rows = [
+            {"batch": i // 100, "time_s": 0.02, "success": 1,
+             "position_error_m": 0.001, "orientation_error_rad": 0.001}
+            for i in range(500)
+        ]
+        Path(command[4]).write_text("".join(json.dumps(row) + "\n" for row in rows))
+
+    monkeypatch.setattr(benchmark, "run_native", native)
+    benchmark.main()
+    assert commands[0][:3] == [str(executable), "ik", str(output / "artifacts" / "franka")]
+    summary = json.loads((output / "summary.json").read_text())
+    assert summary["ik"]["franka_pose_only"]["success_percent"] == 100.0
+    provenance = json.loads((output / "provenance.json").read_text())
+    assert provenance["run_prepared"]["suite"] == "ik"
+    assert provenance["executable_sha256"] == benchmark.sha256(executable)
