@@ -100,6 +100,40 @@ def multi_env_goal_routing_resources(
     routing_resources.reset_cuda_graph()
 
 
+def test_planner_delegates_sample_feasibility_to_resources() -> None:
+    """Expose the PRM-compatible feasibility interface on BiRRTPlanner."""
+    planner = object.__new__(BiRRTPlanner)
+    calls = []
+    expected = torch.tensor([True, False])
+
+    def check_samples_feasibility(samples, **kwargs):
+        calls.append((samples, kwargs))
+        return expected
+
+    planner.resources = SimpleNamespace(check_samples_feasibility=check_samples_feasibility)
+    samples = torch.zeros((2, 3))
+    env_query_idx = torch.zeros(2, dtype=torch.int32)
+    goal_query_idx = torch.ones(2, dtype=torch.int32)
+    result = planner.check_samples_feasibility(
+        samples,
+        clone_output=False,
+        env_query_idx=env_query_idx,
+        goal_query_idx=goal_query_idx,
+    )
+
+    assert result is expected
+    assert calls == [
+        (
+            samples,
+            {
+                "clone_output": False,
+                "env_query_idx": env_query_idx,
+                "goal_query_idx": goal_query_idx,
+            },
+        )
+    ]
+
+
 def _direct_blocked(
     planner: RRTPlannerResources, starts: torch.Tensor, goals: torch.Tensor
 ) -> torch.Tensor:
@@ -1927,7 +1961,9 @@ def test_batched_planner_uses_owners_only_for_completion_scheduling(
     monkeypatch.setattr(
         planner,
         "_generate_proposal_batch",
-        lambda _batch_size, _iteration: torch.zeros((bucket, sample_count, dof), device=device, dtype=dtype),
+        lambda _batch_size, _iteration: torch.zeros(
+            (bucket, sample_count, dof), device=device, dtype=dtype
+        ),
     )
 
     def fake_direct_steer(_starts, desired, **_kwargs):
