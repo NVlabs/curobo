@@ -1751,6 +1751,21 @@ class BiRRTPlanner:
             validate_interpolated_trajectory=validate_interpolated_trajectory,
         )
 
+    def check_samples_feasibility(
+        self,
+        action_samples: torch.Tensor,
+        clone_output: bool = True,
+        env_query_idx: Optional[torch.Tensor] = None,
+        goal_query_idx: Optional[torch.Tensor] = None,
+    ) -> torch.Tensor:
+        """Evaluate exact feasibility through the shared graph-planner interface."""
+        return self.resources.check_samples_feasibility(
+            action_samples,
+            clone_output=clone_output,
+            env_query_idx=env_query_idx,
+            goal_query_idx=goal_query_idx,
+        )
+
     def reset_buffer(self) -> None:
         """Retain the graph-planner lifecycle API; RRT trees are query-local."""
 
