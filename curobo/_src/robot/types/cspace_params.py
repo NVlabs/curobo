@@ -76,39 +76,20 @@ class CSpaceParams:
             self.cspace_distance_weight = self.device_cfg.to_device(self.cspace_distance_weight)
         if self.null_space_weight is not None:
             self.null_space_weight = self.device_cfg.to_device(self.null_space_weight)
-        if isinstance(self.max_acceleration, float):
-            self.max_acceleration = self.device_cfg.to_device(
-                [self.max_acceleration for _ in self.joint_names]
-            )
-
-        if isinstance(self.velocity_scale, float) or len(self.velocity_scale) == 1:
-            self.velocity_scale = self.device_cfg.to_device(
-                [self.velocity_scale for _ in self.joint_names]
-            ).view(-1)
-
-        if isinstance(self.acceleration_scale, float) or len(self.acceleration_scale) == 1:
-            self.acceleration_scale = self.device_cfg.to_device(
-                [self.acceleration_scale for _ in self.joint_names]
-            ).view(-1)
-
-        if isinstance(self.jerk_scale, float) or len(self.jerk_scale) == 1 and len(self.joint_names) > 1:
-            self.jerk_scale = self.device_cfg.to_device(
-                [self.jerk_scale for _ in self.joint_names]
-            ).view(-1)
-
-        if isinstance(self.max_acceleration, List):
-            self.max_acceleration = self.device_cfg.to_device(self.max_acceleration)
-        if isinstance(self.max_jerk, float):
-            self.max_jerk = [self.max_jerk for _ in self.joint_names]
-        if isinstance(self.max_jerk, List):
-            self.max_jerk = self.device_cfg.to_device(self.max_jerk)
-        if isinstance(self.velocity_scale, List):
-            self.velocity_scale = self.device_cfg.to_device(self.velocity_scale)
-
-        if isinstance(self.acceleration_scale, List):
-            self.acceleration_scale = self.device_cfg.to_device(self.acceleration_scale)
-        if isinstance(self.jerk_scale, List):
-            self.jerk_scale = self.device_cfg.to_device(self.jerk_scale)
+        # Normalize scalars, lists, and existing tensors before broadcasting.
+        # In particular, a one-joint CUDA tensor cannot be converted through
+        # a Python list of tensors when a configuration is cloned.
+        for name in (
+            "max_acceleration",
+            "max_jerk",
+            "velocity_scale",
+            "acceleration_scale",
+            "jerk_scale",
+        ):
+            values = self.device_cfg.to_device(getattr(self, name)).reshape(-1)
+            if values.numel() == 1 and len(self.joint_names) != 1:
+                values = values.repeat(len(self.joint_names))
+            setattr(self, name, values)
         if isinstance(self.position_limit_clip, List):
             self.position_limit_clip = self.device_cfg.to_device(self.position_limit_clip)
 

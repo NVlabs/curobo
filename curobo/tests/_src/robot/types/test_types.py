@@ -422,6 +422,32 @@ class TestCSpaceParamsAdvanced:
         assert cspace.jerk_scale is not None
         assert len(cspace.jerk_scale.shape) > 0
 
+    def test_single_joint_cspace_clone_scales_limits(self, cuda_device_cfg):
+        """Cloning a one-joint CUDA config preserves its derivative scales."""
+        cspace = CSpaceParams(
+            joint_names=["joint"],
+            velocity_scale=0.5,
+            acceleration_scale=0.25,
+            jerk_scale=0.75,
+            device_cfg=cuda_device_cfg,
+        )
+
+        def tensor(values: list[list[float]]) -> torch.Tensor:
+            return torch.tensor(values, **cuda_device_cfg.as_torch_dict())
+
+        limits = JointLimits(
+            joint_names=["joint"],
+            position=tensor([[-1.0], [1.0]]),
+            velocity=tensor([[-2.0], [2.0]]),
+            acceleration=tensor([[-8.0], [8.0]]),
+            jerk=tensor([[-4.0], [4.0]]),
+            device_cfg=cuda_device_cfg,
+        )
+        scaled = cspace.clone().scale_joint_limits(limits)
+        torch.testing.assert_close(scaled.velocity, tensor([[-1.0], [1.0]]))
+        torch.testing.assert_close(scaled.acceleration, tensor([[-2.0], [2.0]]))
+        torch.testing.assert_close(scaled.jerk, tensor([[-3.0], [3.0]]))
+
     def test_cspace_cfg_null_space_maximum_distance(self, cuda_device_cfg):
         """Test CSpaceParams with null_space_maximum_distance."""
         joint_names = ["joint1", "joint2"]
