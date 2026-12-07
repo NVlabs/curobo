@@ -11,6 +11,9 @@ from typing import Dict, List, Optional
 import torch
 
 import curobo._src.runtime as curobo_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.util.logging import log_and_raise, log_debug
 from curobo._src.util.torch_util import get_profiler_context, get_profiler_decorator
@@ -72,9 +75,9 @@ class SelfCollisionKinematicsCfg:
             return 32
         target_pairs_per_thread = self._target_collision_pairs_per_thread
         if self.collision_pairs.is_cuda:
-            device_properties = torch.cuda.get_device_properties(self.collision_pairs.device)
+            device_properties = get_device_properties(self.collision_pairs.device)
             if curobo_runtime.use_small_gpu_launch_policy(
-                device_properties.multi_processor_count
+                device_properties.multiprocessor_count
             ):
                 # Small GPUs have enough rollout blocks to fill the device. Fewer
                 # threads avoid oversubscribing each exact-pair state block.

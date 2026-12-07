@@ -11,6 +11,9 @@ from cuda.core import ObjectCode, launch
 
 from cpp_runtime.robot.tools.export_robot_aot import compile_trajopt_gradient_kernels
 from curobo._src.context import get_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.curobolib.backends.cuda_core_backend.trajectory import (
     launch_bspline_interpolation_backward_kernel,
 )
@@ -21,7 +24,8 @@ from curobo._src.curobolib.backends.cuda_core_backend.trajectory_config import B
 def gradient_kernels(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     """Compile the same AOT specializations used by the native exporter."""
     directory: Path = tmp_path_factory.mktemp("trajectory_gradient")
-    major, minor = torch.cuda.get_device_capability()
+    properties = get_device_properties(torch.device("cuda"))
+    major, minor = properties.compute_capability_major, properties.compute_capability_minor
     metadata = compile_trajopt_gradient_kernels(directory, f"sm_{major}{minor}")
     return {
         name: ObjectCode.from_cubin(str(directory / item["cubin"])).get_kernel(item["symbol"])

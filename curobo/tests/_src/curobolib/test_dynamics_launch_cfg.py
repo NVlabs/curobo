@@ -29,21 +29,21 @@ class TestTensorDeviceCapacity:
     """Pass the tensor device's cached properties into both RNEA launch paths."""
 
     @pytest.mark.parametrize("direction,tensor_count", [("forward", 16), ("backward", 18)])
-    @pytest.mark.parametrize("capacity", [None, 0, 228 * 1024])
+    @pytest.mark.parametrize("capacity", SM_CAPACITIES)
     def test_uses_tensor_properties(
         self,
         monkeypatch: pytest.MonkeyPatch,
         direction: str,
         tensor_count: int,
-        capacity: int | None,
+        capacity: int,
     ) -> None:
-        """Use the tensor device's capacity, falling back when the property is unavailable."""
-        properties = SimpleNamespace(multi_processor_count=80)
-        if capacity is not None:
-            properties.shared_memory_per_multiprocessor = capacity
+        """Use the tensor device's driver-reported capacity."""
+        properties = SimpleNamespace(
+            multiprocessor_count=80, max_shared_memory_per_multiprocessor=capacity
+        )
         get_properties = Mock(return_value=properties)
         current_device = Mock(return_value=0)
-        monkeypatch.setattr(torch.cuda, "get_device_properties", get_properties)
+        monkeypatch.setattr(dynamics, "get_device_properties", get_properties)
         monkeypatch.setattr(torch.cuda, "current_device", current_device)
         monkeypatch.setattr(torch.cuda, "current_stream", Mock())
         monkeypatch.setattr(dynamics, "get_runtime", Mock())
@@ -66,7 +66,7 @@ class TestTensorDeviceCapacity:
         )
         get_properties.assert_called_once_with(tensor.device)
         current_device.assert_not_called()
-        expected = capacity or DynamicsLaunchCfg.DEFAULT_SM_SHARED_MEM_CAPACITY
+        expected = capacity
         assert calculate.call_args.kwargs["sm_shared_mem_capacity"] == expected
         kernel_launch.assert_called_once()
 
@@ -76,7 +76,7 @@ class TestTensorDeviceCapacity:
     ) -> None:
         """Standalone launch sizing keeps a fallback without requiring a CUDA device."""
         monkeypatch.setattr(
-            torch.cuda, "get_device_properties", Mock(side_effect=AssertionError("unexpected query"))
+            dynamics, "get_device_properties", Mock(side_effect=AssertionError("unexpected query"))
         )
         calculate = getattr(DynamicsLaunchCfg, f"calculate_{direction}_config")
         default = calculate(512, 7, 32)

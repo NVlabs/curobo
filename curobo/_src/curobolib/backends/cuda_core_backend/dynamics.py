@@ -15,6 +15,9 @@ import torch
 # CuRobo
 import curobo._src.runtime as curobo_runtime
 from curobo._src.context import get_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.curobolib.backends.cuda_core_backend.dynamics_config import (
     DynamicsKernelCfg,
     DynamicsLaunchCfg,
@@ -280,19 +283,16 @@ def launch_rnea_forward(
     cache = runtime.get_cuda_core_cache()
 
     kernel_config = DynamicsKernelCfg()
-    device_properties = torch.cuda.get_device_properties(q.device)
+    device_properties = get_device_properties(q.device)
     policy_sm_count = curobo_runtime.resolve_kernel_launch_sm_count(
-        device_properties.multi_processor_count
+        device_properties.multiprocessor_count
     )
     config = DynamicsLaunchCfg.calculate_forward_config(
         batch_size,
         num_links,
         threads_per_batch,
         policy_sm_count=policy_sm_count,
-        sm_shared_mem_capacity=int(
-            getattr(device_properties, "shared_memory_per_multiprocessor", 0)
-            or DynamicsLaunchCfg.DEFAULT_SM_SHARED_MEM_CAPACITY
-        ),
+        sm_shared_mem_capacity=device_properties.max_shared_memory_per_multiprocessor,
     )
 
     # Template on N_LINKS, N_DOF, TPB, and HAS_EXTERNAL_FORCES
@@ -447,19 +447,16 @@ def launch_rnea_backward(
     cache = runtime.get_cuda_core_cache()
 
     kernel_config = DynamicsKernelCfg()
-    device_properties = torch.cuda.get_device_properties(qd.device)
+    device_properties = get_device_properties(qd.device)
     policy_sm_count = curobo_runtime.resolve_kernel_launch_sm_count(
-        device_properties.multi_processor_count
+        device_properties.multiprocessor_count
     )
     config = DynamicsLaunchCfg.calculate_backward_config(
         batch_size,
         num_links,
         threads_per_batch,
         policy_sm_count=policy_sm_count,
-        sm_shared_mem_capacity=int(
-            getattr(device_properties, "shared_memory_per_multiprocessor", 0)
-            or DynamicsLaunchCfg.DEFAULT_SM_SHARED_MEM_CAPACITY
-        ),
+        sm_shared_mem_capacity=device_properties.max_shared_memory_per_multiprocessor,
     )
 
     # Template on N_LINKS, N_DOF, TPB, and HAS_EXTERNAL_FORCES

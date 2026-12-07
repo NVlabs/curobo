@@ -7,7 +7,7 @@ from __future__ import annotations
 import importlib.util
 import json
 from pathlib import Path
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import numpy as np
 import pinocchio as pin
@@ -341,7 +341,6 @@ def test_motion_runner_uses_requested_knots_for_both_payloads(
     """A motion shape request reaches export preparation and both native runs."""
     import sys
 
-    import torch
 
     output = tmp_path / "run"
     artifact = tmp_path / "artifact"
@@ -378,7 +377,10 @@ def test_motion_runner_uses_requested_knots_for_both_payloads(
     monkeypatch.setattr(benchmark, "aggregate_motion", lambda *args: {})
     monkeypatch.setattr(benchmark, "render_tables", lambda *args: "test")
     monkeypatch.setattr(benchmark, "sha256", lambda path: "test")
-    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda: (12, 0))
+    monkeypatch.setattr(
+        "curobo._src.curobolib.backends.cuda_core_backend.device_properties.get_device_properties",
+        lambda device: SimpleNamespace(compute_capability_major=12, compute_capability_minor=0),
+    )
     benchmark.main()
     assert prepared == [12]
     native = [command for command in commands if len(command) > 1 and command[1] == "motion"]
@@ -436,7 +438,6 @@ def test_native_ik_uses_29dof_g1_profile(
     """The G1 case passes the Python-derived profile and retains accurate labels."""
     import sys
 
-    import torch
 
     output = tmp_path / "run"
     artifact = tmp_path / "artifact"
@@ -461,7 +462,10 @@ def test_native_ik_uses_29dof_g1_profile(
     monkeypatch.setattr(
         benchmark, "read_records", lambda *args: [{"batch": 0, "time_s": 0.01, "success": 0}]
     )
-    monkeypatch.setattr(torch.cuda, "get_device_capability", lambda: (12, 0))
+    monkeypatch.setattr(
+        "curobo._src.curobolib.backends.cuda_core_backend.device_properties.get_device_properties",
+        lambda device: SimpleNamespace(compute_capability_major=12, compute_capability_minor=0),
+    )
 
     benchmark.main()
 
