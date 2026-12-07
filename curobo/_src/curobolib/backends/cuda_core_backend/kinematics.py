@@ -9,9 +9,12 @@ import torch
 from cuda.core import LaunchConfig
 
 import curobo._src.runtime as curobo_runtime
+from curobo._src.context import get_runtime
 
 # CuRobo
-from curobo._src.context import get_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.curobolib.backends.cuda_core_backend.kinematics_config import (
     KinematicsKernelCfg,
     KinematicsLaunchCfg,
@@ -310,9 +313,9 @@ def launch_kinematics_link_wrench_backward(
     num_links = global_cumul_mat.shape[-3]
     n_tool_frames = tool_frame_map.shape[0]
     if backward_threads is None:
-        device_properties = torch.cuda.get_device_properties(grad_out.device)
+        device_properties = get_device_properties(grad_out.device)
         backward_threads = _select_kinematics_backward_threads(
-            device_properties.multi_processor_count
+            device_properties.multiprocessor_count
         )
     if backward_threads not in (32, 64, 96, 128):
         log_and_raise("backward_threads must be one of 32, 64, 96, or 128")

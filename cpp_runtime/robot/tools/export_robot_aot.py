@@ -25,6 +25,9 @@ if str(CUROBO_REPOSITORY_ROOT) not in sys.path:
     sys.path.insert(0, str(CUROBO_REPOSITORY_ROOT))
 
 from cpp_runtime.robot.tools.export_device import ExportDevice  # noqa: E402
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (  # noqa: E402
+    get_device_properties,
+)
 
 MAX_RRT_PLANS = 128
 
@@ -746,11 +749,8 @@ def compile_lbfgs_kernels(
         if items_per_thread == 0:
             raise ValueError("L-BFGS optimization dimension exceeds the native kernel limit")
         if target is None:
-            properties = torch.cuda.get_device_properties(optimizer.device_cfg.device)
-            device_shared_memory = int(
-                getattr(properties, "shared_memory_per_block_optin", 0)
-                or properties.shared_memory_per_block
-            )
+            properties = get_device_properties(optimizer.device_cfg.device)
+            device_shared_memory = properties.max_shared_memory_per_block_optin
         else:
             device_shared_memory = target.max_shared_memory_per_block
         _, use_shared_history, lbfgs_shared = LBFGSLaunchCfg.calculate_config(
@@ -1284,14 +1284,11 @@ def build_rollout_artifact(
 
     model = _collapse_fixed_bodies(params)
     if target is None:
-        properties = torch.cuda.get_device_properties(params.fixed_transforms.device)
+        properties = get_device_properties(params.fixed_transforms.device)
         policy_sm_count = curobo_runtime.resolve_kernel_launch_sm_count(
-            properties.multi_processor_count
+            properties.multiprocessor_count
         )
-        sm_shared_mem_capacity = int(
-            getattr(properties, "shared_memory_per_multiprocessor", 0)
-            or DynamicsLaunchCfg.DEFAULT_SM_SHARED_MEM_CAPACITY
-        )
+        sm_shared_mem_capacity = properties.max_shared_memory_per_multiprocessor
     else:
         policy_sm_count = target.sm_count
         sm_shared_mem_capacity = target.shared_memory_per_multiprocessor

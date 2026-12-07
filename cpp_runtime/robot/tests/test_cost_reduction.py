@@ -12,6 +12,9 @@ from cuda.core import LaunchConfig, ObjectCode, launch
 
 from cpp_runtime.robot.tools.export_robot_aot import compile_cost_reduction_kernels
 from curobo._src.context import get_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 
 LAYOUTS = {
     "single": ((1, 1),),
@@ -28,7 +31,8 @@ LAYOUTS = {
 def cost_kernels(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     """Load the same cubin and argument ABI used by the native runtime."""
     directory: Path = tmp_path_factory.mktemp("cost_reduction")
-    major, minor = torch.cuda.get_device_capability()
+    properties = get_device_properties(torch.device("cuda"))
+    major, minor = properties.compute_capability_major, properties.compute_capability_minor
     named_layouts = {
         name: {f"term_{i}": layout for i, layout in enumerate(terms)}
         for name, terms in LAYOUTS.items()

@@ -708,7 +708,12 @@ def main() -> None:
     import torch
 
     if args.target_device is None:
-        capability = torch.cuda.get_device_capability()
+        from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+            get_device_properties,
+        )
+
+        properties = get_device_properties(torch.device("cuda"))
+        capability = (properties.compute_capability_major, properties.compute_capability_minor)
         run(
             [
                 "cmake",
