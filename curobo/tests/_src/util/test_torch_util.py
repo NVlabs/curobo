@@ -25,6 +25,34 @@ from curobo._src.util.torch_util import (
 )
 
 
+class TestTorchCompileTritonGuard:
+    def test_disabled_when_triton_is_missing(self):
+        # CuRobo
+        from curobo import runtime as curobo_runtime
+
+        original = (curobo_runtime.torch_jit, curobo_runtime.torch_compile)
+        try:
+            curobo_runtime.torch_jit = True
+            curobo_runtime.torch_compile = True
+            with patch("importlib.util.find_spec", return_value=None):
+                assert is_torch_compile_available() is False
+        finally:
+            curobo_runtime.torch_jit, curobo_runtime.torch_compile = original
+
+    def test_enabled_when_triton_is_present(self):
+        # CuRobo
+        from curobo import runtime as curobo_runtime
+
+        original = (curobo_runtime.torch_jit, curobo_runtime.torch_compile)
+        try:
+            curobo_runtime.torch_jit = True
+            curobo_runtime.torch_compile = True
+            with patch("importlib.util.find_spec", return_value=object()):
+                assert is_torch_compile_available() is True
+        finally:
+            curobo_runtime.torch_jit, curobo_runtime.torch_compile = original
+
+
 class TestCudaGraph:
     def test_is_cuda_graph_available(self):
         result = is_cuda_graph_available()

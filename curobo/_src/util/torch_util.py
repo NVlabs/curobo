@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 # Standard Library
+import importlib.util
 import inspect
 from contextlib import AbstractContextManager, nullcontext
 from functools import wraps
@@ -62,6 +63,12 @@ def is_torch_compile_available():
         torch._dynamo
     except:
         log_info("Could not find torch._dynamo, disabling Torch Compile.")
+        return False
+
+    # Inductor's CUDA backend needs Triton. Without it (for example Jetson wheels, which have none),
+    # every compiled function fails with a traceback and falls back to eager mode.
+    if importlib.util.find_spec("triton") is None:
+        log_info("Could not find triton, disabling Torch Compile.")
         return False
 
     log_info("torch.compile is available and enabled")
