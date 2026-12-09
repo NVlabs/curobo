@@ -14,6 +14,8 @@
 
 ### Bug Fixes & Misc.
 
+- Turn `torch.compile` off automatically when Triton is not installed (for example on Jetson),
+  instead of printing a failure traceback for every compiled function and slowing startup.
 - Honor `self_collision_check=False` during solver validation as well as optimization.
 - Preserve omitted URDF link inertials at configured locked positions and retain
   moving mimic branches in the dynamics model. Re-export affected C++ models.
