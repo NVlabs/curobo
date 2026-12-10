@@ -8,6 +8,8 @@ import pytest
 import torch
 
 # CuRobo
+from curobo._src.geom.collision.collision_scene import SceneCollision, SceneCollisionCfg
+from curobo._src.geom.types import Cuboid, SceneCfg
 from curobo._src.solver.solver_mpc import MPCSolver
 from curobo._src.solver.solver_mpc_cfg import MPCSolverCfg
 from curobo._src.solver.solver_mpc_result import MPCSolverResult
@@ -214,6 +216,28 @@ class TestMPCSolverSetup:
         poses = solver.compute_kinematics(current_state).tool_poses.to_dict()
         goals = GoalToolPose.from_poses(poses, ordered_tool_frames=solver.tool_frames, num_goalset=1)
         assert solver.update_goal_tool_poses(goals)
+
+    @pytest.mark.parametrize("blocked_env", [0, 1])
+    def test_ik_checks_each_robots_environment(self, cuda_device_cfg, blocked_env):
+        scenes = []
+        for env in range(2):
+            x = 0.0 if env == blocked_env else 10.0
+            box = Cuboid(name="box", pose=[x, 0, 0, 1, 0, 0, 0], dims=[3, 3, 3])
+            scenes.append(SceneCfg(cuboid=[box]))
+        checker = SceneCollision.from_config(
+            SceneCollisionCfg(device_cfg=cuda_device_cfg, scene_model=scenes)
+        )
+        config = MPCSolverCfg.create(
+            robot="franka.yml", device_cfg=cuda_device_cfg, max_batch_size=2,
+            multi_env=True, use_cuda_graph=False,
+        )
+        solver = MPCSolver(config, scene_collision_checker=checker)
+        position = solver.default_joint_state.position.reshape(1, -1).repeat(2, 1)
+        state = JointState.from_position(position, joint_names=solver.joint_names)
+        solver.setup(state)
+        goals = solver.compute_kinematics(state).tool_poses.as_goal(solver.tool_frames)
+        result = solver._solve_ik_for_goal(goals, robot_ids=None)
+        assert result.success.flatten().tolist() == [env != blocked_env for env in range(2)]
 
 
 class TestMPCSolverOptimization:

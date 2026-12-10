@@ -80,6 +80,7 @@ class MPCSolver:
             robot=config.robot_config,
             scene_model=None,
             max_batch_size=config.max_batch_size,
+            multi_env=config.multi_env,
             num_seeds=1,
             seed_solver_num_seeds=1,
             position_tolerance=config.position_tolerance,
