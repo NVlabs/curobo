@@ -1020,23 +1020,25 @@ class MPCSolver:
         for k in range(len(metrics_result.convergence.names)):
             metric_name = metrics_result.convergence.names[k]
             metric_values = metrics_result.convergence.values[k]
-            first_step_values = metric_values[:, :1]
+            # Goal metrics are only evaluated at the last knot (earlier knots read 0),
+            # same as the TrajOpt result.
+            final_step_values = metric_values[:, -1:]
 
             if metric_name.endswith("_position_tolerance"):
-                converged = first_step_values < self.config.position_tolerance
+                converged = final_step_values < self.config.position_tolerance
                 converge_list.append(converged)
                 if metric_name == "tool_pose_position_tolerance":
-                    position_list.append(first_step_values)
+                    position_list.append(final_step_values)
             elif metric_name.endswith("_orientation_tolerance"):
-                converged = first_step_values < self.config.orientation_tolerance
+                converged = final_step_values < self.config.orientation_tolerance
                 converge_list.append(converged)
                 if metric_name == "tool_pose_orientation_tolerance":
-                    orientation_list.append(first_step_values)
+                    orientation_list.append(final_step_values)
             elif "cspace_tolerance" in metric_name:
-                cspace_list.append(first_step_values)
-                converge_list.append(first_step_values < 0.01)
+                cspace_list.append(final_step_values)
+                converge_list.append(final_step_values < 0.01)
             elif metric_name == "tool_pose_goalset_index":
-                goalset_index_list.append(first_step_values)
+                goalset_index_list.append(final_step_values)
 
         position_error = None
         orientation_error = None
