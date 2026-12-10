@@ -156,6 +156,19 @@ class TestPose:
         pose_squeezed = pose.squeeze(1)
         assert pose_squeezed.position.shape == (1, 3)
 
+    def test_squeeze_restores_batch_length(self, device_cfg):
+        position = torch.zeros((2, 3), **device_cfg.as_torch_dict())
+        pose = Pose(position=position)
+        pose.unsqueeze(0).squeeze(0)
+        assert pose.position.shape == (2, 3)
+        assert len(pose) == 2
+
+    def test_squeeze_single_pose_length(self, device_cfg):
+        pose = Pose(position=torch.zeros((1, 3), **device_cfg.as_torch_dict()))
+        pose.squeeze(0)
+        assert pose.position.shape == (3,)
+        assert len(pose) == 1
+
     def test_pose_repeat_seeds(self, device_cfg):
         """Test repeating seeds."""
         position = torch.tensor([[1.0, 2.0, 3.0]], **device_cfg.as_torch_dict())
