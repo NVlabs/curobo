@@ -182,8 +182,8 @@ class TestMPCSolverSetup:
         assert solver.problem_batch_size == 1
 
     @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
-    def test_setup_batch(self, cuda_device_cfg):
-        """Test setup configures solver for batch."""
+    def test_setup_and_update_batch_goals(self, cuda_device_cfg):
+        """Set up two robots and update their Cartesian goals using the default IK path."""
         batch_size = 2
         config = MPCSolverCfg.create(
             robot="franka.yml",
@@ -210,6 +210,10 @@ class TestMPCSolverSetup:
 
         assert solver._mpc_setup_complete is True
         assert solver.problem_batch_size == batch_size
+
+        poses = solver.compute_kinematics(current_state).tool_poses.to_dict()
+        goals = GoalToolPose.from_poses(poses, ordered_tool_frames=solver.tool_frames, num_goalset=1)
+        assert solver.update_goal_tool_poses(goals)
 
 
 class TestMPCSolverOptimization:
