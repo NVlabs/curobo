@@ -679,3 +679,40 @@ class TestMPCSolverBatchOptimization:
         assert result.success.shape[0] == batch_size
         assert result.action_sequence is not None
         assert result.action_sequence.position.shape[0] == batch_size
+
+
+class TestMPCSolverResultErrors:
+    """position_error and convergence must reflect the distance to the goal."""
+
+    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+    def test_position_error_tracks_distance_to_goal(self, franka_mpc_config):
+        solver = MPCSolver(franka_mpc_config)
+        current_state = JointState.from_position(
+            solver.default_joint_state.position.clone().unsqueeze(0),
+            joint_names=solver.joint_names,
+        )
+        current_state.velocity = torch.zeros_like(current_state.position)
+        current_state.acceleration = torch.zeros_like(current_state.position)
+        solver.setup(current_state)
+
+        pose_dict = solver.compute_kinematics(current_state).tool_poses.to_dict()
+        pose_dict[solver.tool_frames[0]].position[..., 1] += 0.2
+        solver.update_goal_tool_poses(
+            GoalToolPose.from_poses(pose_dict, ordered_tool_frames=solver.tool_frames),
+            run_ik=False,
+        )
+
+        result = solver.optimize_action_sequence(current_state)
+        assert result.position_error.item() > 10 * solver.config.position_tolerance
+        assert not result.debug_info["converged"].any()
+
+        for _ in range(100):
+            result = solver.optimize_action_sequence(current_state)
+            last = result.action_sequence
+            current_state = JointState.from_position(
+                last.position[:, -1].clone(), joint_names=solver.joint_names
+            )
+            current_state.velocity = last.velocity[:, -1].clone()
+            current_state.acceleration = last.acceleration[:, -1].clone()
+        assert result.position_error.item() < solver.config.position_tolerance
+        assert result.debug_info["converged"].all()
