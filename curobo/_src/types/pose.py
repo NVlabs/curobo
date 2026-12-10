@@ -338,6 +338,7 @@ class Pose(Sequence):
     def squeeze(self, dim=-1):
         if self.position is not None:
             self.position = self.position.squeeze(dim)
+            self._update_shape_params()
         if self.quaternion is not None:
             self.quaternion = self.quaternion.squeeze(dim)
         if self.rotation is not None:
