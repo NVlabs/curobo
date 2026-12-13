@@ -18,6 +18,7 @@ import numpy
 import torch
 import trimesh
 
+from curobo._src.geom.sphere_fit.fit_cluster import cluster_fit_mesh
 from curobo._src.geom.sphere_fit.fit_morphit import MorphItLossWeights, morphit_sphere_fit
 from curobo._src.geom.sphere_fit.fit_voxel import sample_even_fit_mesh, voxel_fit_mesh
 from curobo._src.geom.sphere_fit.metrics import populate_metrics
@@ -86,6 +87,8 @@ def fit_spheres_to_mesh(
     protrusion_weight: Optional[float] = None,
     clip_plane: Optional[tuple] = None,
     device_cfg: DeviceCfg = DeviceCfg(),
+    cluster_iterations: int = 8,
+    voxel_size: Optional[float] = None,
 ) -> SphereFitResult:
     """Approximate a mesh with spheres.
 
@@ -114,6 +117,12 @@ def fit_spheres_to_mesh(
             during MorphIt optimization and hard-clamped afterwards.  For
             non-MorphIt fit types, only the hard clamp is applied.  ``None``
             (default) disables clipping.
+        cluster_iterations: Centroid update iterations for ``CLUSTER``.
+        device_cfg: CUDA device and floating-point dtype for the fitting backend.
+        voxel_size: Mesh voxelization pitch in metres for ``CLUSTER``. None chooses
+            a pitch from the mesh bounds and sphere count. Voxelization and transfer
+            are included in this convenience function's fit time; use
+            :class:`~curobo.sphere_fit.ClusterSphereFitter` for GPU-resident cells.
 
     Returns:
         A :class:`SphereFitResult` with sphere positions, radii, and
@@ -135,6 +144,7 @@ def fit_spheres_to_mesh(
     n_pts = n_radius = None
     history = []
     fallback_used = False
+    extra_debug = {}
 
     t0 = time.time()
 
@@ -146,6 +156,15 @@ def fit_spheres_to_mesh(
     elif fit_type == SphereFitType.VOXEL:
         n_pts, n_radius = voxel_fit_mesh(mesh, num_spheres, device=device)
 
+    elif fit_type == SphereFitType.CLUSTER:
+        n_pts, n_radius, extra_debug = cluster_fit_mesh(
+            mesh,
+            num_spheres,
+            iterations=cluster_iterations,
+            voxel_size=voxel_size,
+            device_cfg=device_cfg,
+        )
+
     elif fit_type == SphereFitType.MORPHIT:
         init_pts, init_rad = voxel_fit_mesh(mesh, num_spheres, device=device)
         if init_pts is not None and len(init_pts) > 0:
@@ -156,8 +175,11 @@ def fit_spheres_to_mesh(
                     protrusion=protrusion_weight if protrusion_weight is not None else 10.0,
                 )
             n_pts, n_radius, history = morphit_sphere_fit(
-                mesh, num_spheres, iterations=iterations,
-                init_centers=init_pts, init_radii=init_rad,
+                mesh,
+                num_spheres,
+                iterations=iterations,
+                init_centers=init_pts,
+                init_radii=init_rad,
                 loss_weights=loss_weights,
                 clip_plane=clip_plane,
                 max_spheres=num_spheres if requested_n_spheres is not None else 0,
@@ -201,6 +223,7 @@ def fit_spheres_to_mesh(
             "requested_n_spheres": requested_n_spheres,
             "resolved_n_spheres": num_spheres,
             "fallback_used": fallback_used,
+            **extra_debug,
         },
     )
 

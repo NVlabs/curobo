@@ -1,10 +1,12 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Sphere fitting utilities for approximating mesh geometry.
+"""Sphere fitting utilities for mesh geometry and occupied voxel cells.
 
 cuRobo represents robot links and scene obstacles as collections of spheres for fast
 GPU collision checking. This module exposes the public API for fitting sphere
 approximations to triangle meshes and inspecting fit quality.
+``ClusterSphereFitter`` encloses GPU-resident occupied cells directly; the mesh
+dispatcher also exposes it through ``SphereFitType.CLUSTER`` after voxelization.
 
 Typical workflow:
 
@@ -30,6 +32,8 @@ Example:
         result = fit_spheres_to_mesh(mesh, n_spheres=n, fit_type=SphereFitType.VOXEL)
         centers, radii, metrics = result.centers, result.radii, result.metrics
 """
+
+from curobo._src.geom.sphere_fit.fit_cluster import ClusterSphereFitResult, ClusterSphereFitter
 from curobo._src.geom.sphere_fit.fit_spheres import fit_spheres_to_mesh
 from curobo._src.geom.sphere_fit.sphere_count import estimate_sphere_count
 from curobo._src.geom.sphere_fit.types import (
@@ -42,6 +46,8 @@ __all__ = [
     "SphereFitMetrics",
     "SphereFitResult",
     "SphereFitType",
+    "ClusterSphereFitResult",
+    "ClusterSphereFitter",
     "estimate_sphere_count",
     "fit_spheres_to_mesh",
 ]

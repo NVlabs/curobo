@@ -5,6 +5,8 @@
 ## Latest Commit
 
 ### New Features
+- Add GPU occupied-cell clustering for enclosing sphere fits in Python and C++,
+  with reusable workspace, CUDA graph capture, and a mesh-fitting strategy.
 - Improve RRT growth sampling to have signifcantly higher chance of finding a path.
 - Add flag to disable inverse dynamics during motion planning, including TimeOpt
   and final validation.
