@@ -58,6 +58,7 @@ add_library(curobo_robot_runtime SHARED
   src/grasp_collision_runtime.cpp
   src/scene_runtime.cpp
   src/sphere_fit.cpp
+  src/cluster_sphere_fit.cpp
   src/trajectory_optimization.cpp
   src/trajectory_seed_fitter_cuda.cu
   src/trajectory_optimizer_runtime.cpp
@@ -181,6 +182,13 @@ if(BUILD_TESTING)
   target_include_directories(curobo_robot_sphere_fit_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
   target_link_libraries(curobo_robot_sphere_fit_test PRIVATE curobo_robot_runtime)
   add_test(NAME curobo_robot_sphere_fit_test COMMAND curobo_robot_sphere_fit_test)
+  add_executable(curobo_robot_cluster_sphere_fit_test tests/cluster_sphere_fit_test.cpp)
+  target_link_libraries(curobo_robot_cluster_sphere_fit_test PRIVATE curobo_robot_runtime)
+  set(CUROBO_CLUSTER_SPHERE_FIT_KERNELS "" CACHE PATH "Exported cluster sphere fitter kernels")
+  add_test(NAME curobo_robot_cluster_sphere_fit_test
+    COMMAND curobo_robot_cluster_sphere_fit_test "${CUROBO_CLUSTER_SPHERE_FIT_KERNELS}")
+  set_tests_properties(curobo_robot_cluster_sphere_fit_test PROPERTIES
+    TIMEOUT 120 SKIP_RETURN_CODE 77)
 
   add_executable(curobo_robot_trajopt_test tests/trajopt_test.cpp)
   target_link_libraries(curobo_robot_trajopt_test PRIVATE curobo_robot_runtime)

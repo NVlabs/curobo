@@ -54,11 +54,12 @@ class TestSphereFitType:
         assert SphereFitType.SURFACE.value == "surface"
         assert SphereFitType.VOXEL.value == "voxel"
         assert SphereFitType.MORPHIT.value == "morphit"
+        assert SphereFitType.CLUSTER.value == "cluster"
 
     def test_sphere_fit_type_count(self):
         """Test that we have the expected number of fit types."""
         fit_types = list(SphereFitType)
-        assert len(fit_types) == 3
+        assert len(fit_types) == 4
 
 
 class TestSampleEvenFitMesh:
@@ -123,6 +124,7 @@ class TestFitSpheresToMesh:
             SphereFitType.SURFACE,
             SphereFitType.VOXEL,
             SphereFitType.MORPHIT,
+            SphereFitType.CLUSTER,
         ],
     )
     def test_fit_spheres_all_types(self, large_cuboid_mesh, fit_type):

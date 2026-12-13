@@ -30,6 +30,8 @@ class SphereFitType(Enum):
     VOXEL = "voxel"
     #: Voxel-grid seeding + Adam optimization.
     MORPHIT = "morphit"
+    #: Occupied-cell clustering with enclosing radii. Mesh input is voxelized first.
+    CLUSTER = "cluster"
 
 
 @dataclass
