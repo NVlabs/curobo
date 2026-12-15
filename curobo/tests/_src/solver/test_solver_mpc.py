@@ -164,6 +164,36 @@ class TestMPCSolverProperties:
 class TestMPCSolverSetup:
     """Test MPCSolver setup methods."""
 
+    def test_update_goalset(self, cuda_device_cfg: DeviceCfg) -> None:
+        """Switch between two candidates and one without retaining stale goals."""
+        config = MPCSolverCfg.create(
+            robot="franka.yml", device_cfg=cuda_device_cfg, max_goalset=2, use_cuda_graph=False
+        )
+        solver = MPCSolver(config)
+        state = JointState.from_position(
+            solver.default_joint_position.clone().unsqueeze(0), joint_names=solver.joint_names
+        )
+        solver.setup(state)
+        current = solver.compute_kinematics(state).tool_poses.as_goal(solver.tool_frames)
+        goals = GoalToolPose(
+            tool_frames=current.tool_frames,
+            position=current.position.repeat(1, 1, 1, 2, 1),
+            quaternion=current.quaternion.repeat(1, 1, 1, 2, 1),
+        )
+        goals.position[..., 0, 0] += 2.0
+        assert solver.update_goal_tool_poses(goals)
+        torch.testing.assert_close(solver.core._goal_buffer.link_goal_poses.position, goals.position)
+        assert solver.update_goal_tool_poses(current)
+        buffered = solver.core._goal_buffer.link_goal_poses
+        torch.testing.assert_close(buffered.position, current.position.expand_as(buffered.position))
+        too_many = GoalToolPose(
+            tool_frames=current.tool_frames,
+            position=current.position.repeat(1, 1, 1, 3, 1),
+            quaternion=current.quaternion.repeat(1, 1, 1, 3, 1),
+        )
+        with pytest.raises(ValueError, match="between 1 and 2 goals"):
+            solver.update_goal_tool_poses(too_many)
+
     @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
     def test_setup(self, franka_mpc_config):
         """Test setup configures solver correctly."""
