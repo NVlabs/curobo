@@ -103,3 +103,65 @@ def test_swept_mesh_collision_cost_matches_cuboid(cuda_device_cfg):
     torch.testing.assert_close(mesh_cost, cuboid_cost, rtol=1e-5, atol=1e-6)
     torch.testing.assert_close(combined_cost, cuboid_cost + mesh_cost, rtol=1e-5, atol=1e-6)
     assert torch.any(mesh_cost > 0.0)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+@pytest.mark.parametrize(
+    "case, spheres, swept",
+    [
+        ("discrete_outside", [[[[0.555, 0.0, 0.0, 0.05]]]], False),
+        ("discrete_inside", [[[[0.450, 0.0, 0.0, 0.05]]]], False),
+        ("swept_outside", [[[[0.555, -0.05, 0.0, 0.05]], [[0.555, 0.05, 0.0, 0.05]]]], True),
+    ],
+)
+def test_mesh_collision_gradient_matches_cuboid(cuda_device_cfg, case, spheres, swept):
+    """Mesh collision gradients must match the analytic cuboid inside and outside the surface.
+
+    Spheres outside the box but within radius + activation distance must be pushed away from
+    the obstacle, not into it.
+    """
+    pose = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0]
+    cuboid = Cuboid(name="box", dims=[1.0, 1.0, 1.0], pose=pose)
+    trimesh_box = cuboid.get_trimesh_mesh()
+    mesh = Mesh(
+        name="box",
+        vertices=trimesh_box.vertices.tolist(),
+        faces=trimesh_box.faces.reshape(-1).tolist(),
+        pose=pose,
+    )
+
+    def cost_and_grad(scene_cfg: SceneCfg) -> tuple[torch.Tensor, torch.Tensor]:
+        checker = SceneCollision.from_config(
+            SceneCollisionCfg(
+                device_cfg=cuda_device_cfg,
+                scene_model=scene_cfg,
+                cache={"cuboid": 4, "mesh": 4},
+            )
+        )
+        query = torch.tensor(
+            spheres, device=cuda_device_cfg.device, dtype=torch.float32
+        ).requires_grad_(True)
+        kwargs = dict(
+            query_spheres=query,
+            collision_buffer=CollisionBuffer.from_shape(query.shape, cuda_device_cfg),
+            weight=torch.tensor([1.0], device=cuda_device_cfg.device),
+            activation_distance=torch.tensor([0.01], device=cuda_device_cfg.device),
+            return_loss=True,
+        )
+        if swept:
+            cost = checker.get_swept_sphere_distance_raw(
+                trajectory_dt=torch.tensor([0.1], device=cuda_device_cfg.device), **kwargs
+            )
+        else:
+            cost = checker.get_sphere_distance_raw(**kwargs)
+        cost.sum().backward()
+        return cost.detach(), query.grad[..., :3]
+
+    cuboid_cost, cuboid_grad = cost_and_grad(SceneCfg(cuboid=[cuboid]))
+    mesh_cost, mesh_grad = cost_and_grad(SceneCfg(mesh=[mesh]))
+
+    assert torch.any(cuboid_cost > 0.0)
+    torch.testing.assert_close(mesh_cost, cuboid_cost, rtol=1e-5, atol=1e-6)
+    torch.testing.assert_close(mesh_grad, cuboid_grad, rtol=1e-4, atol=1e-5)
+    # Box occupies x <= 0.5, so increasing x moves every query sphere out of collision.
+    assert mesh_grad[..., 0].sum() < 0.0
