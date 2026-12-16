@@ -17,6 +17,9 @@ import pytest
 import torch
 
 # CuRobo
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.curobolib.backends.cuda_core_backend.optimization_config import (
     LBFGSCompactLaunchCfg,
 )
@@ -49,9 +52,9 @@ def test_backtracking_preserves_direction_and_history_in_graph(compact: bool) ->
     """Rejected problems retain every quasi-Newton buffer during graph replay."""
     device_cfg = DeviceCfg()
     batch, dimension, history = 2, 64, 16
-    properties = torch.cuda.get_device_properties(device_cfg.device)
+    properties = get_device_properties(device_cfg.device)
     layout = LBFGSCompactLaunchCfg.calculate_config(
-        batch, dimension, history, properties.shared_memory_per_block_optin
+        batch, dimension, history, properties.max_shared_memory_per_block_optin
     )
     assert layout is not None
     _, shared_matrices, workspace = layout
@@ -918,17 +921,14 @@ def test_lbfgs_ignores_inactive_per_problem_history(use_shared_buffers: bool) ->
 def test_compact_pair_eligibility_and_fallback_scale_guard() -> None:
     """Keep circular eligibility except for extreme fallback curvature scales."""
     device = torch.device("cuda")
-    if torch.cuda.get_device_capability(device)[0] < 8:
+    if get_device_properties(device).compute_capability_major < 8:
         pytest.skip("Compact L-BFGS requires TF32 tensor cores")
 
     history = 32
     batch_size = 4
     opt_dim = 112
-    properties = torch.cuda.get_device_properties(device)
-    shared_memory = int(
-        getattr(properties, "shared_memory_per_block_optin", 0)
-        or properties.shared_memory_per_block
-    )
+    properties = get_device_properties(device)
+    shared_memory = properties.max_shared_memory_per_block_optin
     compact_config = LBFGSCompactLaunchCfg.calculate_config(
         batch_size,
         opt_dim,
@@ -1026,16 +1026,13 @@ def test_compact_step_matches_two_loop_during_history_startup(
 ):
     """Match compact and two-loop directions while history fills and wraps."""
     device = torch.device("cuda")
-    if torch.cuda.get_device_capability(device)[0] < 8:
+    if get_device_properties(device).compute_capability_major < 8:
         pytest.skip("Compact L-BFGS requires TF32 tensor cores")
 
     torch.manual_seed(9012)
     batch_size = 4
-    properties = torch.cuda.get_device_properties(device)
-    shared_memory = int(
-        getattr(properties, "shared_memory_per_block_optin", 0)
-        or properties.shared_memory_per_block
-    )
+    properties = get_device_properties(device)
+    shared_memory = properties.max_shared_memory_per_block_optin
     compact_config = LBFGSCompactLaunchCfg.calculate_config(
         batch_size,
         opt_dim,

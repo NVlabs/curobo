@@ -12,6 +12,9 @@ from unittest.mock import Mock
 import pytest
 
 from cpp_runtime.robot.tools.export_device import ExportDevice
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 
 
 def test_device_description_round_trip(tmp_path: Path) -> None:
@@ -61,7 +64,9 @@ def test_current_device_records_sm_shared_memory() -> None:
     if not torch.cuda.is_available():
         pytest.skip("CUDA is required")
     ordinal = torch.cuda.current_device()
-    expected = torch.cuda.get_device_properties(ordinal).shared_memory_per_multiprocessor
+    expected = get_device_properties(
+        torch.device("cuda", ordinal)
+    ).max_shared_memory_per_multiprocessor
     assert ExportDevice.current(ordinal).shared_memory_per_multiprocessor == expected
 
 
@@ -115,12 +120,11 @@ def test_lbfgs_uses_target_shared_memory(
     shared_limit: int, uses_shared: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Specialization must follow the target limit rather than the export host's GPU."""
-    import torch
 
     from cpp_runtime.robot.tools import export_robot_aot as exporter
 
     monkeypatch.setattr(
-        torch.cuda, "get_device_properties", Mock(side_effect=AssertionError("host properties"))
+        exporter, "get_device_properties", Mock(side_effect=AssertionError("host properties"))
     )
     symbols = []
 
@@ -163,13 +167,13 @@ def test_rnea_export_uses_device_capacity(
         "franka.yml", device_cfg=DeviceCfg()
     )
     properties = Mock(return_value=SimpleNamespace(
-        multi_processor_count=170, shared_memory_per_multiprocessor=164 * 1024
+        multiprocessor_count=170, max_shared_memory_per_multiprocessor=164 * 1024
     ))
     target = None
     if target_capacity is not None:
         properties.side_effect = AssertionError("cross-export must not query host properties")
         target = ExportDevice("target", "sm_110", 170, 101376, target_capacity)
-    monkeypatch.setattr(torch.cuda, "get_device_properties", properties)
+    monkeypatch.setattr(exporter, "get_device_properties", properties)
 
     def compile_kernels(*args: object) -> tuple[str, dict[str, str]]:
         """Skip compilation while retaining the complete profile-generation path."""

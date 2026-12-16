@@ -15,6 +15,9 @@ from cuda.core import LaunchConfig
 
 # CuRobo
 from curobo._src.context import get_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.curobolib.backends.cuda_core_backend.launch_helper import launch_kernel
 from curobo._src.curobolib.backends.cuda_core_backend.optimization_config import (
     LBFGSCompactLaunchCfg,
@@ -222,11 +225,8 @@ def launch_lbfgs_step(
     if batch_size * history_m * v_dim > np.iinfo(np.int32).max:
         log_and_raise("L-BFGS history must contain at most INT_MAX elements")
 
-    properties = torch.cuda.get_device_properties(step_vec.device)
-    device_max_shared_memory = int(
-        getattr(properties, "shared_memory_per_block_optin", 0)
-        or properties.shared_memory_per_block
-    )
+    properties = get_device_properties(step_vec.device)
+    device_max_shared_memory = properties.max_shared_memory_per_block_optin
     config, use_shared_buffers_actual, dynamic_shared_memory = LBFGSLaunchCfg.calculate_config(
         batch_size,
         v_dim,
@@ -377,8 +377,8 @@ def launch_lbfgs_vector_free_step(
         > np.iinfo(np.int32).max
     ):
         log_and_raise("Vector-free L-BFGS buffers must contain at most INT_MAX elements")
-    properties = torch.cuda.get_device_properties(step_vec.device)
-    arch = f"sm_{properties.major}{properties.minor}"
+    properties = get_device_properties(step_vec.device)
+    arch = f"sm_{properties.compute_capability_major}{properties.compute_capability_minor}"
     items, shared = LBFGSVectorFreeLaunchCfg.specialization(v_dim, history_m, arch)
     name = (
         "curobo::optimization::vector_free::kernel_lbfgs_step_vector_free"
@@ -489,11 +489,8 @@ def launch_lbfgs_compact_step(
     Returns:
         Mutated L-BFGS tensors, matching :func:`launch_lbfgs_step`.
     """
-    properties = torch.cuda.get_device_properties(step_vec.device)
-    device_max_shared_memory = int(
-        getattr(properties, "shared_memory_per_block_optin", 0)
-        or properties.shared_memory_per_block
-    )
+    properties = get_device_properties(step_vec.device)
+    device_max_shared_memory = properties.max_shared_memory_per_block_optin
     compact_config = LBFGSCompactLaunchCfg.calculate_config(
         batch_size,
         v_dim,

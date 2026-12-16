@@ -10,6 +10,9 @@ from typing import TYPE_CHECKING, Optional
 import torch
 
 from curobo._src.cost.cost_base import BaseCost
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 
 # CuRobo
 from curobo._src.curobolib.cuda_ops.geometry import (
@@ -39,7 +42,6 @@ class SelfCollisionCost(BaseCost):
         )
         if use_link_aabb:
             from curobo._src.curobolib.backends.cuda_core_backend.geometry import (
-                get_device_max_shared_memory,
                 get_self_collision_shared_memory_size,
             )
 
@@ -55,7 +57,9 @@ class SelfCollisionCost(BaseCost):
                 config.sum_collisions or config.per_sphere_max_collisions,
                 config.per_sphere_max_collisions,
             )
-            device_shared_memory = get_device_max_shared_memory(self.device_cfg.device)
+            device_shared_memory = get_device_properties(
+                self.device_cfg.device
+            ).max_shared_memory_per_block_optin
             if aabb_shared_memory > device_shared_memory:
                 if exact_shared_memory > device_shared_memory:
                     log_and_raise(

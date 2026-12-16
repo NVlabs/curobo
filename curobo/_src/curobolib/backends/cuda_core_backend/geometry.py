@@ -16,6 +16,9 @@ from cuda.core import LaunchConfig
 
 # CuRobo
 from curobo._src.context import get_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.curobolib.backends.cuda_core_backend.geometry_config import GeometryKernelCfg
 from curobo._src.curobolib.backends.cuda_core_backend.launch_helper import launch_kernel
 from curobo._src.curobolib.backends.cuda_core_backend.util import ceil_div
@@ -47,13 +50,6 @@ def get_self_collision_shared_memory_size(
     )
 
 
-def get_device_max_shared_memory(device: torch.device) -> int:
-    """Return the opt-in shared-memory limit per block for a CUDA device."""
-    properties = torch.cuda.get_device_properties(device)
-    optin_limit = getattr(properties, "shared_memory_per_block_optin", 0)
-    return int(optin_limit or properties.shared_memory_per_block)
-
-
 def _validate_and_configure_shared_memory(
     kernel: Any,
     dynamic_smemsize: int,
@@ -64,7 +60,7 @@ def _validate_and_configure_shared_memory(
     import cuda.bindings.runtime as cudart
 
     total_smem = dynamic_smemsize + STATIC_SMEM_OVERHEAD
-    device_max_smem = get_device_max_shared_memory(device)
+    device_max_smem = get_device_properties(device).max_shared_memory_per_block_optin
 
     if total_smem > device_max_smem:
         log_and_raise(

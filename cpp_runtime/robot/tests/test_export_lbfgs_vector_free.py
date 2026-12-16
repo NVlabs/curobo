@@ -7,7 +7,6 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
-import torch
 
 from cpp_runtime.robot.tools import export_robot_aot as exporter
 from cpp_runtime.robot.tools.export_device import ExportDevice
@@ -51,7 +50,7 @@ def test_lbfgs_aot_selection(
 ) -> None:
     """Use the same shape/storage selection on the target without dispatching compact."""
     monkeypatch.setattr(
-        torch.cuda, "get_device_properties", Mock(side_effect=AssertionError("host device"))
+        exporter, "get_device_properties", Mock(side_effect=AssertionError("host device"))
     )
 
     def compile_kernels(*args: object) -> tuple[str, dict[str, str]]:
@@ -84,7 +83,7 @@ def test_vector_free_export_does_not_query_unused_two_loop_layout(
     from curobo._src.curobolib.backends.cuda_core_backend.optimization_config import LBFGSLaunchCfg
 
     monkeypatch.setattr(
-        torch.cuda, "get_device_properties", Mock(side_effect=AssertionError("host device"))
+        exporter, "get_device_properties", Mock(side_effect=AssertionError("host device"))
     )
     monkeypatch.setattr(
         LBFGSLaunchCfg, "calculate_config", Mock(side_effect=AssertionError("unused two-loop"))

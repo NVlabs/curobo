@@ -6,6 +6,8 @@
 
 # Standard Library
 import copy
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 # Third Party
 import pytest
@@ -148,10 +150,12 @@ class TestSelfCollisionCost:
             large_aabb_collision_config.num_spheres,
             large_aabb_collision_config.num_collision_links,
         )
+        properties = Mock(
+            return_value=SimpleNamespace(max_shared_memory_per_block_optin=aabb_shared_memory)
+        )
+        monkeypatch.setattr(geometry, "get_device_properties", properties)
         monkeypatch.setattr(
-            geometry,
-            "get_device_max_shared_memory",
-            lambda _device: aabb_shared_memory,
+            "curobo._src.cost.cost_self_collision.get_device_properties", properties
         )
 
         cost = SelfCollisionCost(
@@ -182,10 +186,12 @@ class TestSelfCollisionCost:
         exact_shared_memory = geometry.get_self_collision_shared_memory_size(
             large_aabb_collision_config.num_spheres
         )
+        properties = Mock(
+            return_value=SimpleNamespace(max_shared_memory_per_block_optin=exact_shared_memory)
+        )
+        monkeypatch.setattr(geometry, "get_device_properties", properties)
         monkeypatch.setattr(
-            geometry,
-            "get_device_max_shared_memory",
-            lambda _device: exact_shared_memory,
+            "curobo._src.cost.cost_self_collision.get_device_properties", properties
         )
 
         with caplog.at_level("WARNING", logger="curobo"):
@@ -218,10 +224,12 @@ class TestSelfCollisionCost:
         exact_shared_memory = geometry.get_self_collision_shared_memory_size(
             large_aabb_collision_config.num_spheres
         )
+        properties = Mock(
+            return_value=SimpleNamespace(max_shared_memory_per_block_optin=exact_shared_memory - 1)
+        )
+        monkeypatch.setattr(geometry, "get_device_properties", properties)
         monkeypatch.setattr(
-            geometry,
-            "get_device_max_shared_memory",
-            lambda _device: exact_shared_memory - 1,
+            "curobo._src.cost.cost_self_collision.get_device_properties", properties
         )
 
         with pytest.raises(ValueError, match="exact kernel"):

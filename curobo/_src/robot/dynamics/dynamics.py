@@ -16,6 +16,9 @@ from typing import Optional, Union
 import torch
 
 import curobo._src.runtime as curobo_runtime
+from curobo._src.curobolib.backends.cuda_core_backend.device_properties import (
+    get_device_properties,
+)
 from curobo._src.curobolib.cuda_ops.dynamics import CRBAForwardFunction, RNEAForwardFunction
 from curobo._src.curobolib.cuda_ops.tensor_checks import (
     check_float16_tensors,
@@ -607,9 +610,9 @@ class Dynamics:
         """Apply the tree-, batch-, and SM-aware RNEA cooperative width."""
         threads_per_batch = self._reduced_model.threads_per_batch
         if self._total_batch is not None:
-            device_properties = torch.cuda.get_device_properties(self._gravity_spatial.device)
+            device_properties = get_device_properties(self._gravity_spatial.device)
             policy_sm_count = curobo_runtime.resolve_kernel_launch_sm_count(
-                device_properties.multi_processor_count
+                device_properties.multiprocessor_count
             )
             threads_per_batch = _compute_runtime_threads_per_batch(
                 self._reduced_model.max_level_width,
