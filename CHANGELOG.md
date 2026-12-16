@@ -16,6 +16,8 @@
 
 ### Bug Fixes & Misc.
 
+- Fit attached-object spheres in the obstacle frame, so `world_objects_pose_offset`
+  places them at the object; `attach_from_scene` now defaults it to the scene pose.
 - Fix `AttachmentManager.update` crashing when a single sphere is attached with a pose offset.
 - Honor `self_collision_check=False` during solver validation as well as optimization.
 - Preserve omitted URDF link inertials at configured locked positions and retain
