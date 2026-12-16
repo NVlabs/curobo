@@ -165,7 +165,8 @@ class TestMPCSolverSetup:
     """Test MPCSolver setup methods."""
 
     @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
-    def test_setup(self, franka_mpc_config):
+    @pytest.mark.parametrize("explicit_frames", [False, True])
+    def test_setup(self, franka_mpc_config: MPCSolverCfg, explicit_frames: bool) -> None:
         """Test setup configures solver correctly."""
         solver = MPCSolver(franka_mpc_config)
         default_js = solver.default_joint_state.clone()
@@ -176,7 +177,8 @@ class TestMPCSolverSetup:
         current_state.velocity = torch.zeros_like(current_state.position)
         current_state.acceleration = torch.zeros_like(current_state.position)
 
-        solver.setup(current_state)
+        frames = list(solver.tool_frames) if explicit_frames else None
+        solver.setup(current_state, tool_frames=frames)
 
         assert solver._mpc_setup_complete is True
         assert solver.problem_batch_size == 1

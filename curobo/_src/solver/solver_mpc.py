@@ -420,7 +420,7 @@ class MPCSolver:
                 log_and_raise("tool_frames must be a list")
             if not all(isinstance(name, str) for name in tool_frames):
                 log_and_raise("tool_frames must be a list of strings")
-            if tool_frames not in self.tool_frames:
+            if not set(tool_frames).issubset(self.tool_frames):
                 log_and_raise(f"tool_frames must be a subset of {self.tool_frames}")
         if current_state.ndim != 2:
             log_and_raise("current_state must be a 2D tensor")
