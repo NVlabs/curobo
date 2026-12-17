@@ -338,11 +338,11 @@ class Pose(Sequence):
     def squeeze(self, dim=-1):
         if self.position is not None:
             self.position = self.position.squeeze(dim)
-            self._update_shape_params()
         if self.quaternion is not None:
             self.quaternion = self.quaternion.squeeze(dim)
         if self.rotation is not None:
             self.rotation = self.rotation.squeeze(dim)
+        self._update_shape_params()
         return self
 
     def repeat_seeds(self, num_seeds: int):
