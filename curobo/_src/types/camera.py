@@ -99,7 +99,7 @@ class CameraObservation:
             depth_image=self.depth_image.clone() if self.depth_image is not None else None,
             rgb_image=self.rgb_image.clone() if self.rgb_image is not None else None,
             intrinsics=self.intrinsics.clone() if self.intrinsics is not None else None,
-            resolution=self.resolution,
+            resolution=self.resolution.copy() if self.resolution is not None else None,
             pose=self.pose.clone() if self.pose is not None else None,
             timestamp=self.timestamp.clone() if self.timestamp is not None else None,
             image_segmentation=(

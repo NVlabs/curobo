@@ -16,6 +16,14 @@ from curobo._src.types.pose import Pose
 class TestCameraObservation:
     """Test CameraObservation class."""
 
+    def test_clone_has_independent_resolution(self):
+        source = CameraObservation(resolution=[480, 640])
+        cloned = source.clone()
+        assert cloned.resolution == source.resolution
+
+        cloned.resolution[0] = 240
+        assert source.resolution == [480, 640]
+
     def test_initialization_default(self):
         """Test default CameraObservation initialization."""
         cam = CameraObservation()
