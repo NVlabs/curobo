@@ -86,7 +86,8 @@ class Pose(Sequence):
                 self.batch_size = self.position.shape[0]
             else:
                 self.position = self.position.unsqueeze(0)
-                self.quaternion = self.quaternion.unsqueeze(0)
+                if self.quaternion is not None:
+                    self.quaternion = self.quaternion.unsqueeze(0)
         if self.quaternion is None and self.position is not None:
             q_size = list(self.position.shape)
             q_size[-1] = 4

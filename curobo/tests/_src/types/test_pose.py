@@ -36,12 +36,14 @@ class TestPose:
         assert pose.quaternion is not None
         assert pose.quaternion.shape == (1, 4)
 
-    def test_pose_creation_position_only(self, device_cfg):
+    @pytest.mark.parametrize("shape", [(3,), (1, 3)])
+    def test_pose_creation_position_only(self, device_cfg, shape):
         """Test creating pose with position only (quaternion auto-initialized)."""
         position = torch.tensor([[1.0, 2.0, 3.0]], **device_cfg.as_torch_dict())
-        pose = Pose(position=position)
-        assert pose.quaternion is not None
-        assert pose.quaternion[0, 0] == 1.0  # Identity quaternion
+        pose = Pose(position=position.reshape(shape))
+        torch.testing.assert_close(pose.position, position)
+        identity = torch.tensor([[1.0, 0.0, 0.0, 0.0]], **device_cfg.as_torch_dict())
+        torch.testing.assert_close(pose.quaternion, identity)
 
     def test_pose_normalize_rotation(self, device_cfg):
         """Test pose with normalize_rotation flag."""
