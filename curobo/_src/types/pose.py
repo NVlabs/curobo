@@ -343,6 +343,7 @@ class Pose(Sequence):
             self.quaternion = self.quaternion.squeeze(dim)
         if self.rotation is not None:
             self.rotation = self.rotation.squeeze(dim)
+        self._update_shape_params()
         return self
 
     def repeat_seeds(self, num_seeds: int):
