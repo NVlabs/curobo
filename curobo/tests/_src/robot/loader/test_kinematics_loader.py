@@ -141,6 +141,35 @@ def test_cspace_limit_scales_apply_once(scales: tuple[float | list[float], ...])
     torch.testing.assert_close(scaled_limits.effort, base_limits.effort)
 
 
+def test_integer_cspace_limits_scale_and_update() -> None:
+    """Integer YAML scalars produce scaled limits and update an existing model."""
+    robot_params = _load_simple_mimic_params()
+    robot_params["lock_joints"] = None
+    original = KinematicsLoader(_cpu_loader_cfg(copy.deepcopy(robot_params))).kinematics_config
+    old_jerk = original.joint_limits.jerk
+    base_velocity = original.joint_limits.velocity.clone()
+
+    robot_params["cspace"].update(
+        velocity_scale=1,
+        acceleration_scale=1,
+        jerk_scale=1,
+        max_acceleration=12,
+        max_jerk=100,
+    )
+    updated = KinematicsLoader(_cpu_loader_cfg(robot_params)).kinematics_config
+    expected_acceleration = torch.tensor([[-12.0, -12.0], [12.0, 12.0]])
+    expected_jerk = torch.tensor([[-100.0, -100.0], [100.0, 100.0]])
+    torch.testing.assert_close(updated.joint_limits.velocity, base_velocity)
+    torch.testing.assert_close(updated.joint_limits.acceleration, expected_acceleration)
+    torch.testing.assert_close(updated.joint_limits.jerk, expected_jerk)
+
+    original.copy_(updated)
+    assert original.joint_limits.jerk is old_jerk
+    torch.testing.assert_close(original.joint_limits.velocity, base_velocity)
+    torch.testing.assert_close(original.joint_limits.acceleration, expected_acceleration)
+    torch.testing.assert_close(original.joint_limits.jerk, expected_jerk)
+
+
 def test_cspace_only_configured_lock_joint_uses_configured_value():
     robot_params = _load_simple_mimic_params()
     robot_params["tool_frames"] = ["chain_1_link_2"]
