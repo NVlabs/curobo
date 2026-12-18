@@ -306,22 +306,7 @@ def scale_joint_state_time(joint_state: "JointState", new_dt: torch.Tensor) -> "
     Returns:
         Scaled joint state.
     """
-    from .state_joint import JointState
-
-    vel, acc, jerk = jit_js_scale(joint_state.velocity, joint_state.acceleration, joint_state.jerk, joint_state.dt, new_dt)
-
-    return JointState(
-        joint_state.position,
-        vel,
-        acc,
-        joint_state.joint_names,
-        jerk,
-        joint_state.device_cfg,
-        dt=new_dt,
-        knot=joint_state.knot,
-        knot_dt=joint_state.knot_dt,
-        control_space=joint_state.control_space,
-    )
+    return scale_joint_state_by_dt(joint_state, joint_state.dt, new_dt)
 
 
 def calculate_fd_from_position(
