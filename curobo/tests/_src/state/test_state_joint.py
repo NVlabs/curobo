@@ -633,6 +633,25 @@ class TestJointState:
         scaled = joint_state.scale_by_dt(dt, new_dt)
         assert torch.allclose(scaled.dt, new_dt)
 
+    def test_scale_time_updates_knot_spacing(self, device_cfg: DeviceCfg) -> None:
+        """Slowing one trajectory and speeding up another keeps four samples per knot."""
+        from curobo._src.state.state_joint_ops import scale_joint_state_time
+        from curobo._src.types.control_space import ControlSpace
+
+        state = JointState.zeros((2, 17, 3), device_cfg)
+        state.dt.fill_(0.025)
+        state.knot_dt = torch.tensor([0.1, 0.1])
+        state.knot = torch.ones(2, 8, 3)
+        state.control_space = ControlSpace.BSPLINE_3
+        state.velocity.fill_(1.0)
+
+        scaled = scale_joint_state_time(state, torch.tensor([0.05, 0.0125]))
+
+        torch.testing.assert_close(scaled.knot_dt, torch.tensor([0.2, 0.05]))
+        torch.testing.assert_close(scaled.velocity[:, 0, 0], torch.tensor([0.5, 2.0]))
+        torch.testing.assert_close(state.knot_dt, torch.tensor([0.1, 0.1]))
+        assert scaled.control_space == state.control_space
+
     def test_scale_time(self, device_cfg, joint_names):
         """Test scale_time method."""
         position = torch.randn(5, 7, device=device_cfg.device, dtype=device_cfg.dtype)
