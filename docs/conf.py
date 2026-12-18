@@ -98,7 +98,9 @@ apidoc_exclude_patterns = [
 
 import curobo._src.runtime as curobo_runtime
 
+# Autodoc imports modules without compiling or executing tensor code.
 curobo_runtime.torch_compile = False
+curobo_runtime.torch_jit = False
 os.environ["PYTORCH_JIT"] = "0"
 
 apidoc_args = [
@@ -217,8 +219,6 @@ html_sidebars = {
 autoclass_content = "both"
 autodoc_class_signature = "mixed"
 autodoc_member_order = "bysource"
-autodoc_warningiserror = False
-suppress_warnings.extend(["autodoc"])
 autodoc_default_options = {
     "members": True,
     "private-members": False,
