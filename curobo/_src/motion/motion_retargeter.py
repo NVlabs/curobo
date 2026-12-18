@@ -368,6 +368,7 @@ class MotionRetargeter:
         cfg = self._config
         override_num_iters = {"lbfgs": cfg.global_ik_num_iters}
         ik_config = IKSolverCfg.create(
+            max_batch_size=cfg.num_envs,
             robot=cfg.robot,
             num_seeds=cfg.num_seeds_global,
             position_tolerance=cfg.position_tolerance,
@@ -393,6 +394,7 @@ class MotionRetargeter:
         cfg = self._config
         override_num_iters = {"lbfgs": cfg.local_ik_num_iters}
         ik_config = IKSolverCfg.create(
+            max_batch_size=cfg.num_envs,
             robot=cfg.robot,
             optimizer_configs=cfg.ik_optimizer_configs,
             num_seeds=cfg.num_seeds_local,
@@ -420,6 +422,7 @@ class MotionRetargeter:
         """Build MPC solver for frames 1+: trajectory optimization."""
         cfg = self._config
         mpc_config = MPCSolverCfg.create(
+            max_batch_size=cfg.num_envs,
             robot=cfg.robot,
             optimization_dt=cfg.optimization_dt,
             self_collision_check=cfg.self_collision_check,

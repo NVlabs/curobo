@@ -297,3 +297,32 @@ class TestRetargetResult:
         result = RetargetResult(joint_state=joint_state, trajectory=traj)
         assert result.trajectory is not None
         assert result.trajectory.position.shape == (1, 20, 10)
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required for MotionRetargeter")
+@pytest.mark.parametrize("use_mpc", [False, True])
+def test_retarget_two_clips(use_mpc: bool) -> None:
+    """One clip moves up while the other moves down."""
+    cfg = MotionRetargeterCfg.create(
+        robot=ROBOT_CFG, tool_pose_criteria=_criteria(), num_envs=2, use_mpc=use_mpc,
+        self_collision_check=False, steps_per_target=2,
+    )
+    retargeter = MotionRetargeter(cfg)
+    q = retargeter.default_joint_state.position.view(1, 1, -1).repeat(5, 2, 1)
+    z = retargeter.joint_names.index("base_j_z")
+    step = torch.arange(5, device=q.device, dtype=q.dtype) * 0.005
+    q[:, 0, z] = 0.8 + step
+    q[:, 1, z] = 0.7 - step
+    targets = retargeter.kinematics.compute_kinematics(
+        JointState.from_position(q.flatten(0, 1), joint_names=retargeter.joint_names)
+    ).tool_poses
+    sequence = SequenceGoalToolPose(
+        tool_frames=targets.tool_frames,
+        position=targets.position.reshape(5, 2, -1, 1, 3).clone(),
+        quaternion=targets.quaternion.reshape(5, 2, -1, 1, 4).clone(),
+    )
+    result = retargeter.solve_sequence(sequence)
+    heights = result.joint_state.position[:, :, z]
+    torch.testing.assert_close(heights, q[:, :, z].T, atol=0.015, rtol=0)
+    assert heights[0, -1] > heights[0, 0]
+    assert heights[1, -1] < heights[1, 0]
