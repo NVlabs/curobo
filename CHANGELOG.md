@@ -19,6 +19,8 @@
 - Fit attached-object spheres in the obstacle frame, so `world_objects_pose_offset`
   places them at the object; `attach_from_scene` now defaults it to the scene pose.
 - Fix `AttachmentManager.update` crashing when a single sphere is attached with a pose offset.
+- Turn `torch.compile` off automatically when Triton is not installed (for example on Jetson),
+  instead of printing a failure traceback for every compiled function and slowing startup.
 - Honor `self_collision_check=False` during solver validation as well as optimization.
 - Preserve omitted URDF link inertials at configured locked positions and retain
   moving mimic branches in the dynamics model. Re-export affected C++ models.
