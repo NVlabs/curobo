@@ -140,15 +140,11 @@ class AttachmentManager:
         radii = sphere_tensor[:, 3]
 
         if world_objects_pose_offset is not None:
-            ee_link = self._kinematics.tool_frames[0]
             joint_state = JointState.from_position(
                 q, joint_names=self._kinematics.joint_names,
             )
-            fk_result = self._kinematics.compute_kinematics(joint_state)
-            if fk_result.tool_poses is None:
-                log_and_raise("FK result has no tool_poses; cannot resolve EE for attachment offset.")
-            ee_poses = fk_result.tool_poses.get_link_pose(ee_link)
-            obj_to_link_poses = ee_poses.inverse().multiply(world_objects_pose_offset)
+            link_pose = self._kinematics.get_link_world_pose(joint_state, link_name)
+            obj_to_link_poses = link_pose.inverse().multiply(world_objects_pose_offset)
         else:
             obj_to_link_poses = None
 

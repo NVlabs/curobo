@@ -275,6 +275,15 @@ class Kinematics:
             sph_traj.append(sph_list)
         return sph_traj
 
+    def get_link_world_pose(self, joint_state: JointState, link_name: str) -> Pose:
+        """Return the world pose of one link for each joint configuration."""
+        if joint_state.position.ndim > 2:
+            log_and_raise("Expected a single configuration or a batch of configurations")
+        idx = self.config.kinematics_config.link_name_to_idx_map[link_name]
+        self.compute_kinematics(joint_state)
+        # The attachment link doesn't have to be a tool frame, but FK still computes its transform.
+        return Pose.from_matrix(self._buffers["batch_cumul_mat"][:, 0, idx])
+
     def get_link_poses(self, joint_position: torch.Tensor, query_link_names: List[str]) -> Pose:
         """Get Pose of links at given joint configuration using forward kinematics.
 
