@@ -479,14 +479,16 @@ class MPCSolver:
                 log_and_raise(
                     "goal_tool_poses not set, call update_goal_tool_poses without robot_ids first"
                 )
+            # Stage partial updates so failed IK leaves the last accepted goals intact.
+            candidate = self._goal_tool_poses.clone()
             for i, link_name in enumerate(goal_tool_poses.tool_frames):
-                self._goal_tool_poses.position[robot_ids, :, i, :, :] = (
+                candidate.position[robot_ids, :, i, :, :] = (
                     goal_tool_poses.position[robot_ids, :, i, :, :]
                 )
-                self._goal_tool_poses.quaternion[robot_ids, :, i, :, :] = (
+                candidate.quaternion[robot_ids, :, i, :, :] = (
                     goal_tool_poses.quaternion[robot_ids, :, i, :, :]
                 )
-            goal_tool_poses = self._goal_tool_poses
+            goal_tool_poses = candidate
 
         if run_ik:
             ik_result = self._solve_ik_for_goal(goal_tool_poses, robot_ids)
