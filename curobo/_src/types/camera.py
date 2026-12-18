@@ -233,6 +233,8 @@ class CameraObservation:
         self.projection_rays.copy_(project_rays)
 
     def stack(self, new_observation: CameraObservation, dim: int = 0):
+        if self.depth_image is not None and self.depth_to_meter != new_observation.depth_to_meter:
+            log_and_raise("Cannot stack depth images with different depth_to_meter values")
         rgb_image = (
             torch.stack((self.rgb_image, new_observation.rgb_image), dim=dim)
             if self.rgb_image is not None
@@ -288,6 +290,7 @@ class CameraObservation:
             pose=pose,
             intrinsics=intrinsics,
             timestamp=timestamp,
+            depth_to_meter=self.depth_to_meter,
             instance_image=instance_image,
         )
 

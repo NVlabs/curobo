@@ -310,6 +310,24 @@ class TestCameraObservation:
 
         assert pointcloud.shape[0] == 2
 
+    def test_stack_preserves_metric_depth(self):
+        first = CameraObservation(
+            depth_image=torch.full((2, 3), 2.0), intrinsics=torch.eye(3), depth_to_meter=1.0
+        )
+        second = first.clone()
+        second.depth_image.fill_(3.0)
+
+        batch = first.stack(second)
+        expected = torch.cat([first.get_pointcloud(), second.get_pointcloud()])
+        torch.testing.assert_close(batch.get_pointcloud(), expected)
+
+    def test_stack_rejects_mixed_depth_units(self):
+        meters = CameraObservation(depth_image=torch.ones(2, 3), depth_to_meter=1.0)
+        millimeters = CameraObservation(depth_image=torch.full((2, 3), 1000.0), depth_to_meter=0.001)
+
+        with pytest.raises(ValueError, match="depth_to_meter"):
+            meters.stack(millimeters)
+
     def test_stack(self, cuda_device_cfg):
         """Test stacking two camera observations."""
         rgb1 = torch.rand(1, 480, 640, 3, **cuda_device_cfg.as_torch_dict())
