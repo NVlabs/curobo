@@ -13,6 +13,7 @@ import yourdfpy
 from curobo._src.robot.kinematics.kinematics_cfg import KinematicsCfg
 
 # CuRobo
+from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.util_file import get_robot_configs_path, join_path, load_yaml
 
 
@@ -298,6 +299,17 @@ class TestKinematicsParamsMethods:
         assert cloned.joint_names == franka_kinematics_cfg.joint_names
         assert cloned.tool_frames == franka_kinematics_cfg.tool_frames
         assert torch.equal(cloned.link_spheres, franka_kinematics_cfg.link_spheres)
+
+    def test_clone_preserves_device_cfg(self, cpu_cuda_device_cfg: DeviceCfg) -> None:
+        """Cloning preserves the device configuration and the transform values."""
+        params = KinematicsCfg.from_robot_yaml_file(
+            "ur10e.yml", device_cfg=cpu_cuda_device_cfg
+        ).kinematics_config
+
+        cloned = params.clone()
+
+        assert cloned.device_cfg == cpu_cuda_device_cfg
+        torch.testing.assert_close(cloned.fixed_transforms, params.fixed_transforms)
 
     def test_clone_preserves_scaled_joint_limits(self) -> None:
         """Repeated clones preserve already-scaled limits without scaling them again."""
