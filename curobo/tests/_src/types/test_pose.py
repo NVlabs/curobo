@@ -330,6 +330,22 @@ class TestPose:
         pose_vec = pose.get_pose_vector()
         assert pose_vec.shape == (1, 7)
 
+    @pytest.mark.parametrize("indexed", [False, True])
+    def test_matrix_pose_rotation_after_update(self, device_cfg: DeviceCfg, indexed: bool) -> None:
+        """In-place pose updates must keep the matrix and quaternion in agreement."""
+        original = torch.eye(4, **device_cfg.as_torch_dict())
+        pose = Pose.from_matrix(original.repeat(2, 1, 1))
+        target = Pose.from_list([0.1, 0.2, 0.3, 0.5, 0.5, 0.5, 0.5], device_cfg)
+
+        if indexed:
+            pose[1] = target
+        else:
+            pose.copy_(Pose.from_matrix(original).stack(target))
+
+        torch.testing.assert_close(pose.get_rotation()[0], original[:3, :3])
+        torch.testing.assert_close(pose.get_rotation()[1], target.get_rotation()[0])
+        torch.testing.assert_close(pose.get_rotation(), pose.get_matrix()[:, :3, :3])
+
     def test_pose_copy(self, device_cfg):
         """Test copying pose data."""
         position1 = torch.tensor([[1.0, 2.0, 3.0]], **device_cfg.as_torch_dict())
