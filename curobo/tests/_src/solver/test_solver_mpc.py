@@ -219,6 +219,36 @@ class TestMPCSolverSetup:
         goals = GoalToolPose.from_poses(poses, ordered_tool_frames=solver.tool_frames, num_goalset=1)
         assert solver.update_goal_tool_poses(goals)
 
+    def test_rejected_partial_goal_preserves_previous_goals(self, cuda_device_cfg: DeviceCfg) -> None:
+        """A failed IK request for one robot must not block updates for another."""
+        config = MPCSolverCfg.create(
+            robot="franka.yml", device_cfg=cuda_device_cfg, use_cuda_graph=False, max_batch_size=2
+        )
+        solver = MPCSolver(config)
+        state = JointState.from_position(
+            solver.default_joint_state.position.view(1, -1).repeat(2, 1),
+            joint_names=solver.joint_names,
+        )
+        solver.setup(state)
+        goals = solver.compute_kinematics(state).tool_poses.as_goal(solver.tool_frames)
+        original = goals.clone()
+        assert solver.update_goal_tool_poses(goals)
+
+        unreachable = original.clone()
+        unreachable.position[0, ..., 0] += 2.0
+        unreachable.quaternion[0] = original.quaternion[0].roll(1, dims=-1)
+        ids = torch.arange(2, device=goals.position.device)
+        assert not solver.update_goal_tool_poses(unreachable, robot_ids=ids[:1])
+        torch.testing.assert_close(goals.position, original.position)
+        torch.testing.assert_close(goals.quaternion, original.quaternion)
+
+        next_goals = original.clone()
+        next_goals.position[1, ..., 0] += 0.003
+        assert solver.update_goal_tool_poses(next_goals, robot_ids=ids[1:])
+        accepted = solver.core._goal_buffer.link_goal_poses
+        torch.testing.assert_close(accepted.position, next_goals.position)
+        torch.testing.assert_close(accepted.quaternion, next_goals.quaternion)
+
     @pytest.mark.parametrize("blocked_env", [0, 1])
     def test_ik_checks_each_robots_environment(self, cuda_device_cfg, blocked_env):
         scenes = []
