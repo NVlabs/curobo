@@ -2,7 +2,7 @@
 #
 # - Runs only on merge to `main` (push to main) or manual dispatch.
 # - Runs on a CPU-only `ubuntu-latest` runner; no GPU is required. The docs
-#   import `torch` and `warp-lang` for autodoc, which both work on CPU.
+#   import PyTorch, Warp, and CUDA Python types without executing GPU code.
 
 name: Deploy Docs
 
@@ -55,14 +55,14 @@ jobs:
           python -m pip install --upgrade pip
           # CPU-only torch wheel — runner has no GPU, and autodoc only needs
           # torch to be importable (not runnable).
-          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -e ".[doc]"
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
       - name: Build HTML documentation
-        run: make -C docs html SPHINXOPTS="--keep-going"
+        run: make -C docs html SPHINXOPTS="--keep-going -W"
 
       - name: Assemble multi-version site
         # Mirror of the GitLab `.docs_build` recipe so that `version-switcher.js`

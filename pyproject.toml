@@ -85,6 +85,9 @@ dev = [
 
 doc = [
     "anybadge",
+    # Import launch configuration types for autodoc; no CUDA execution is needed.
+    "cuda-bindings>=13.0.3",
+    "cuda-core>=0.7",
     "sphinx",
     "sphinx_rtd_theme",
     "graphviz>=0.20.1",

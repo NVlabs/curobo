@@ -8,7 +8,7 @@ Runtime Configuration
    :undoc-members:
 
 Inverse dynamics in motion planning
-----------------------------------
+-----------------------------------
 
 ``MotionPlannerCfg.create(enable_inverse_dynamics=False)`` disables inverse-dynamics
 computation and effort constraints throughout IK, path search, trajectory optimization,
