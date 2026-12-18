@@ -144,6 +144,25 @@ class TestJointState:
         assert joint_state.position.device == device_cfg.device
         assert joint_state.position.dtype == device_cfg.dtype
 
+    def test_to_preserves_spline(self, device_cfg: DeviceCfg, cuda_device_cfg: DeviceCfg) -> None:
+        """A spline moved to the GPU still needs its controls and knot spacing."""
+        from curobo._src.types.control_space import ControlSpace
+
+        state = JointState(
+            position=torch.zeros(2, 17, 3),
+            dt=torch.tensor([0.01, 0.02]),
+            knot=torch.arange(48, dtype=torch.float32).reshape(2, 8, 3),
+            knot_dt=torch.tensor([0.04, 0.08]),
+            control_space=ControlSpace.BSPLINE_3,
+        )
+        moved = state.to(cuda_device_cfg)
+        assert moved.knot.device == moved.position.device
+        assert moved.knot_dt.device == moved.position.device
+        restored = moved.to(device_cfg)
+        torch.testing.assert_close(restored.knot, state.knot)
+        torch.testing.assert_close(restored.knot_dt, state.knot_dt)
+        assert restored.control_space == state.control_space
+
     def test_detach(self, sample_joint_state):
         """Test detaching JointState from computation graph."""
         detached = sample_joint_state.detach()
