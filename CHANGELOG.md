@@ -16,6 +16,9 @@
 
 ### Bug Fixes & Misc.
 
+- Compile the tiled collision kernels per obstacle type, so a second solver whose cache gives
+  one obstacle type the size another type has in an earlier solver no longer rebuilds a Warp
+  module under the earlier solver's CUDA graphs (CUDA error 716 or 700).
 - Fit attached-object spheres in the obstacle frame, so `world_objects_pose_offset`
   places them at the object; `attach_from_scene` now defaults it to the scene pose.
 - Fix `AttachmentManager.update` crashing when a single sphere is attached with a pose offset.

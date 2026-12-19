@@ -97,12 +97,13 @@ class SphereObstacleCollision(torch.autograd.Function):
         else:
             block_dim = select_collision_block_dim(n)
             for data_idx, data in enumerate(valid_data):
-                kernel = get_tiled_collision_kernel(data.max_n, h, n, block_dim)
+                obs_set = data.to_warp()
+                kernel = get_tiled_collision_kernel(obs_set._cls, data.max_n, h, n, block_dim)
                 wp.launch_tiled(
                     kernel,
                     dim=(b * h,),
                     inputs=[
-                        data.to_warp(),
+                        obs_set,
                         spheres_wp,
                         weight_wp,
                         eta_wp,
@@ -217,14 +218,15 @@ class SweptSphereObstacleCollision(torch.autograd.Function):
         else:
             block_dim = select_collision_block_dim(n)
             for data_idx, data in enumerate(valid_data):
+                obs_set = data.to_warp()
                 kernel = get_tiled_swept_collision_kernel(
-                    data.max_n, enable_speed_metric, h, n, block_dim
+                    obs_set._cls, data.max_n, enable_speed_metric, h, n, block_dim
                 )
                 wp.launch_tiled(
                     kernel,
                     dim=(b * h,),
                     inputs=[
-                        data.to_warp(),
+                        obs_set,
                         spheres_wp,
                         weight_wp,
                         eta_wp,

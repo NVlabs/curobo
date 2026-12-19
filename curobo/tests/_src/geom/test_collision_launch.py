@@ -4,10 +4,11 @@
 
 import pytest
 import torch
+import warp as wp
 
 from curobo._src.geom.collision.buffer_collision import CollisionBuffer
 from curobo._src.geom.collision.collision_scene import SceneCollision, SceneCollisionCfg
-from curobo._src.geom.types import Cuboid, SceneCfg
+from curobo._src.geom.types import Cuboid, Mesh, SceneCfg
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.util.warp import init_warp
 
@@ -66,3 +67,49 @@ def test_collision_reduction_and_graph_replay(
         query[..., 0].add_(1.0)
     graph.replay()
     torch.testing.assert_close(result, torch.zeros_like(result))
+
+
+@pytest.mark.parametrize("swept", [False, True])
+def test_obstacle_types_of_one_cache_size_launch_separate_kernels(
+    swept: bool, cuda_device_cfg: DeviceCfg, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    init_warp(quiet=True, device_cfg=cuda_device_cfg)
+    launch_tiled = wp.launch_tiled
+    kernels = []
+
+    def record(kernel, *args, **kwargs):
+        kernels.append(kernel)
+        launch_tiled(kernel, *args, **kwargs)
+
+    monkeypatch.setattr(wp, "launch_tiled", record)
+    cuboid = Cuboid(name="box", pose=[0, 0, 0, 1, 0, 0, 0], dims=[0.4, 0.4, 0.4])
+    box = cuboid.get_trimesh_mesh()
+    mesh = Mesh(
+        name="box",
+        vertices=box.vertices.tolist(),
+        faces=box.faces.reshape(-1).tolist(),
+        pose=cuboid.pose,
+    )
+    query = torch.tensor([0.25, 0.03, 0.01, 0.1], device=cuda_device_cfg.device)
+    query = query.repeat(2, 3, 7, 1)
+    for scene_model, cache in (
+        (SceneCfg(cuboid=[cuboid]), {"cuboid": 11}),
+        (SceneCfg(mesh=[mesh]), {"mesh": 11}),
+    ):
+        scene = SceneCollision.from_config(
+            SceneCollisionCfg(device_cfg=cuda_device_cfg, scene_model=scene_model, cache=cache)
+        )
+        args = dict(
+            query_spheres=query,
+            collision_buffer=CollisionBuffer.from_shape(query.shape, cuda_device_cfg),
+            weight=torch.ones(1, device=query.device),
+            activation_distance=torch.zeros(1, device=query.device),
+            sphere_collision_mask=torch.ones((1, 7), dtype=torch.uint32, device=query.device),
+        )
+        if swept:
+            args["trajectory_dt"] = torch.full((2,), 0.1, device=query.device)
+            scene.get_swept_sphere_distance_raw(**args)
+        else:
+            scene.get_sphere_distance_raw(**args)
+    cuboid_kernel, mesh_kernel = kernels
+    assert cuboid_kernel.module is not mesh_kernel.module
