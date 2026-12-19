@@ -211,6 +211,7 @@ def apply_speed_metric_to_contribution(
 
 @lru_cache(maxsize=None)
 def get_tiled_swept_collision_kernel(
+    obs_type: Any,
     max_n_obs: int,
     enable_speed_metric: bool,
     horizon: int,
@@ -246,7 +247,7 @@ def get_tiled_swept_collision_kernel(
         module_options={"fast_math": True},
     )
     def tiled_swept_collision_kernel(
-        obs_set: Any,
+        obs_set: obs_type,
         spheres: wp.array(dtype=wp.vec4),
         weight: wp.array(dtype=wp.float32),
         activation_distance: wp.array(dtype=wp.float32),
