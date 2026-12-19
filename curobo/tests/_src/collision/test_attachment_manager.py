@@ -493,3 +493,40 @@ class TestAttachFromScene:
             manager_no_scene.attach_from_scene(
                 grasp_joint_state, ["scene_cube"],
             )
+
+
+@pytest.mark.parametrize("tool_frames", [["tool1", "tool0"], ["tool0", "tool1"]])
+@pytest.mark.parametrize("offset", [[0, 0, 0, 1, 0, 0, 0], [0.1, 0, 0, 0.6, 0, 0, 0.8]])
+def test_attachment_uses_requested_link_frame(
+    device_cfg: DeviceCfg, tool_frames: list[str], offset: list[float]
+) -> None:
+    """Changing the tool order or mount offset shouldn't move the object at grasp time."""
+    data = load_yaml(join_path(get_robot_configs_path(), "dual_ur10e.yml"))
+    kin = data["robot_cfg"]["kinematics"]
+    kin["extra_links"] = {
+        "attached_object": {
+            "fixed_transform": offset,
+            "joint_name": "attach_joint",
+            "joint_type": "FIXED",
+            "link_name": "attached_object",
+            "parent_link_name": "tool0",
+        }
+    }
+    kin["extra_collision_spheres"] = {"attached_object": 4}
+    kin["collision_link_names"] = [*kin["collision_link_names"], "attached_object"]
+    model = Kinematics(KinematicsCfg.from_robot_yaml_file(data, tool_frames, device_cfg=device_cfg))
+    assert model.tool_frames == tool_frames
+    kwargs = device_cfg.as_torch_dict()
+    q = torch.zeros((1, model.get_dof()), **kwargs)
+    state = JointState.from_position(q, joint_names=model.joint_names)
+    spheres = torch.tensor([[0.02, 0, 0, 0.03], [-0.02, 0, 0, 0.03]], **kwargs)
+    world = Pose(
+        position=torch.tensor([[0.3, 0.2, 0.5]], **kwargs),
+        quaternion=torch.tensor([[1, 0, 0, 0]], **kwargs),
+    )
+    manager = AttachmentManager(model, None, device_cfg)
+    manager.update(spheres, state, link_name="attached_object", world_objects_pose_offset=world)
+
+    indices = model.config.kinematics_config.get_sphere_index_from_link_name("attached_object")
+    actual = model.compute_kinematics(state).robot_spheres.view(-1, 4)[indices[:2], :3]
+    torch.testing.assert_close(actual, spheres[:, :3] + world.position, atol=1e-5, rtol=0)
