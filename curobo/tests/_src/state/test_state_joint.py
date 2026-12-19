@@ -1345,3 +1345,27 @@ class TestJointState:
         assert torch.allclose(new_js.acceleration[0, 0, 3:], acceleration2)
         assert torch.allclose(new_js.jerk[0, 0, 3:], jerk2)
 
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("with_derivatives", [False, True])
+def test_detach_optional_fields(device, with_derivatives):
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+
+    position = torch.ones((1, 8, 2), device=device, requires_grad=True)
+    state = JointState(position=position)
+    if with_derivatives:
+        state.velocity = position * 2
+        state.acceleration = position * 3
+        state.knot = position[:, ::2] * 4
+        state.knot_dt = position[:, 0, 0] * 0.1
+
+    assert state.detach() is state
+    assert not state.position.requires_grad
+    assert position.requires_grad
+    if with_derivatives:
+        assert not state.knot.requires_grad
+        assert not state.knot_dt.requires_grad
+    else:
+        assert state.velocity is None
+        assert state.acceleration is None
