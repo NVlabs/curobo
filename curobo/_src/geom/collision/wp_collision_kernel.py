@@ -31,6 +31,7 @@ _SUPPORTED_STATE_BLOCK_DIMS = (32, 64, 128, 256, 512, 1024)
 
 @lru_cache(maxsize=None)
 def get_tiled_collision_kernel(
+    obs_type: Any,
     max_n_obs: int,
     horizon: int,
     num_spheres: int,
@@ -66,7 +67,7 @@ def get_tiled_collision_kernel(
         module_options={"fast_math": True},
     )
     def tiled_collision_kernel(
-        obs_set: Any,
+        obs_set: obs_type,
         spheres: wp.array(dtype=wp.vec4),
         weight: wp.array(dtype=wp.float32),
         activation_distance: wp.array(dtype=wp.float32),

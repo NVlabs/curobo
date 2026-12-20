@@ -39,7 +39,7 @@ from curobo._src.geom.data.data_obstacle_query import (
 from curobo._src.geom.data.data_obstacle_query import (
     load_obstacle_transform as _test_load_obstacle_transform,
 )
-from curobo._src.geom.data.data_voxel import VoxelData
+from curobo._src.geom.data.data_voxel import VoxelData, VoxelDataWarp
 from curobo._src.geom.types import SceneCfg, VoxelGrid
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.util.warp import get_warp_device_stream
@@ -631,7 +631,7 @@ def _launch_collision(
 
     max_n = voxel_data.max_n
     block_dim = 64
-    kernel = get_tiled_collision_kernel(max_n, h, n, block_dim)
+    kernel = get_tiled_collision_kernel(VoxelDataWarp, max_n, h, n, block_dim)
     wp.launch_tiled(
         kernel=kernel,
         dim=(b * h,),
@@ -707,6 +707,7 @@ def _launch_swept_collision(
     speed_dt_wp = wp.from_torch(speed_dt_t)
     block_dim = 64
     kernel = get_tiled_swept_collision_kernel(
+        VoxelDataWarp,
         max_n,
         speed_dt is not None and fused_speed_metric,
         h,
