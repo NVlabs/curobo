@@ -2111,3 +2111,31 @@ class TestMotionPlannerPlanGraspFailurePaths:
         )
 
         assert isinstance(result, GraspPlanResult)
+
+
+@pytest.mark.parametrize("graph_valid", [True, False])
+def test_plan_cspace_failed_refinement(
+    motion_planner: MotionPlanner,
+    sample_start_state: JointState,
+    monkeypatch: pytest.MonkeyPatch,
+    graph_valid: bool,
+) -> None:
+    """Only accept a validated graph seed when refinement fails."""
+    planner = motion_planner
+    goal = sample_start_state.clone()
+    goal.position[..., 0] += 0.2
+    solve = planner.trajopt_solver.solve_cspace
+
+    def fail_refinement(*args: Any, **kwargs: Any) -> TrajOptSolverResult:
+        result = solve(*args, **kwargs)
+        result.success.zero_()
+        if not graph_valid:
+            planner._last_graph_seed_success.zero_()
+        return result
+
+    monkeypatch.setattr(planner.trajopt_solver, "solve_cspace", fail_refinement)
+    result = planner.plan_cspace(goal, sample_start_state, max_attempts=1, enable_graph_attempt=0)
+    assert result.success.item() is graph_valid
+    if graph_valid:
+        assert result.trajectory_source == "graph_fit"
+        assert all(flag.all() for flag in result.debug_info["validation"].values())
