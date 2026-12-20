@@ -83,6 +83,7 @@ class MPCSolver:
             multi_env=config.multi_env,
             num_seeds=1,
             seed_solver_num_seeds=1,
+            max_goalset=config.max_goalset,
             position_tolerance=config.position_tolerance,
             orientation_tolerance=config.orientation_tolerance,
             use_cuda_graph=config.use_cuda_graph,
@@ -357,7 +358,7 @@ class MPCSolver:
         if tool_frames is None:
             tool_frames = self.tool_frames
         kin_state = self.compute_kinematics(current_state.clone())
-        goal_tool_poses = kin_state.tool_poses.as_goal(tool_frames)
+        goal_tool_poses = self._pad_goalset(kin_state.tool_poses.as_goal(tool_frames))
 
         if batch_size == 1:
             solve_mode = SolveMode.SINGLE
@@ -438,6 +439,25 @@ class MPCSolver:
             if dt.shape[0] != n_robots:
                 log_and_raise(f"dt must have {n_robots} rows, got {dt.shape[0]}")
 
+    def _pad_goalset(self, goals: GoalToolPose) -> GoalToolPose:
+        """Fill unused slots in the fixed MPC buffer with the first candidate."""
+        count = goals.num_goalset
+        capacity = self.config.max_goalset
+        if not 1 <= count <= capacity:
+            log_and_raise(f"Expected between 1 and {capacity} goals, got {count}")
+        if count == capacity:
+            return goals
+
+        def pad(values: torch.Tensor) -> torch.Tensor:
+            extra = values[..., :1, :].expand(-1, -1, -1, capacity - count, -1)
+            return torch.cat((values, extra), dim=-2)
+
+        return GoalToolPose(
+            tool_frames=goals.tool_frames,
+            position=pad(goals.position),
+            quaternion=pad(goals.quaternion),
+        )
+
     def update_goal_tool_poses(
         self,
         goal_tool_poses: GoalToolPose,
@@ -474,6 +494,7 @@ class MPCSolver:
             ``True`` if the goal was successfully updated (including IK when
             requested), ``False`` if IK was requested but failed.
         """
+        goal_tool_poses = self._pad_goalset(goal_tool_poses)
         if robot_ids is not None:
             if self._goal_tool_poses is None:
                 log_and_raise(
