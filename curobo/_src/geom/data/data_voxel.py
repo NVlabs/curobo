@@ -29,6 +29,7 @@ from curobo._src.geom.data.data_obstacle_bounds import is_swept_sphere_outside_b
 from curobo._src.geom.data.helper_pose import (
     get_obs_idx,
     load_transform_from_inv_pose,
+    validate_obstacle_pose,
 )
 from curobo._src.geom.types import SceneCfg, VoxelGrid
 from curobo._src.types.device_cfg import DeviceCfg
@@ -223,16 +224,11 @@ class VoxelData:
             )
 
         voxel_grid = voxel_grids[0]
-        if voxel_grid.feature_tensor is None:
-            log_and_raise(
-                f"VoxelGrid '{voxel_grid.name}' must have a feature_tensor to use "
-                f"create_from_voxel_grids."
-            )
+        n_voxels_flat = cls._validate_grid(voxel_grid)
 
         # Use feature tensor directly by reference (reshape to expected layout)
         # Expected shape: (num_envs=1, max_n=1, n_voxels, 1)
         feature_tensor = voxel_grid.feature_tensor
-        n_voxels_flat = feature_tensor.numel()
 
         # Reshape to (1, 1, n_voxels, 1) - creates a view, no data copy
         features = feature_tensor.view(1, 1, n_voxels_flat, 1)
@@ -429,34 +425,15 @@ class VoxelData:
             log_and_raise(f"Cannot add voxel grid, cache is full ({self.max_n} grids)")
         if voxel_grid.name in self.names[env_idx]:
             log_and_raise(f"Voxel grid already exists with name: {voxel_grid.name}")
-        if voxel_grid.feature_tensor is None:
-            log_and_raise("Voxel grid feature_tensor is required")
-        if (
-            not isfinite(voxel_grid.voxel_size)
-            or voxel_grid.voxel_size <= 0
-            or len(voxel_grid.dims) != 3
-            or any(not isfinite(dim) or dim <= 0 for dim in voxel_grid.dims)
-        ):
-            log_and_raise("Voxel grid dimensions and voxel size must be finite and positive")
-        grid_shape = voxel_grid.get_grid_shape()[0]
-        if any(size <= 0 for size in grid_shape):
-            log_and_raise("Voxel grid must contain at least one voxel in each dimension")
-        num_features = voxel_grid.feature_tensor.numel()
-        capacity = self.features.shape[2]
-        if num_features > capacity:
-            log_and_raise(
-                f"Feature tensor too large for buffer: capacity={capacity} new={num_features}"
-            )
-        if num_features != prod(grid_shape):
-            log_and_raise(
-                f"Feature tensor size {num_features} doesn't match grid dims {grid_shape}"
-            )
+        num_features = self._validate_grid(voxel_grid, self.features.shape[2])
 
         # Prepare every input before writing the new slot or publishing its count.
         inverse_pose = (
             Pose.from_list(voxel_grid.pose, self.device_cfg).inverse().get_pose_vector().reshape(7)
         )
-        dimensions = torch.as_tensor(voxel_grid.dims, device=self.dims.device, dtype=self.dims.dtype)
+        dimensions = torch.as_tensor(
+            voxel_grid.dims, device=self.dims.device, dtype=self.dims.dtype
+        )
         params = torch.tensor(
             [dim / voxel_grid.voxel_size for dim in voxel_grid.dims] + [voxel_grid.voxel_size],
             device=self.params.device,
@@ -477,6 +454,43 @@ class VoxelData:
         self.count[env_idx] = current_count + 1
         return current_count
 
+    @staticmethod
+    def _validate_grid(voxel_grid: VoxelGrid, capacity: int | None = None) -> int:
+        """Check geometry and feature count without writing storage or reading GPU values."""
+        validate_obstacle_pose(voxel_grid.pose, voxel_grid.name)
+        if voxel_grid.feature_tensor is None:
+            log_and_raise("Voxel grid feature_tensor is required")
+        if (
+            not isfinite(voxel_grid.voxel_size)
+            or voxel_grid.voxel_size <= 0
+            or len(voxel_grid.dims) != 3
+            or any(not isfinite(dim) or dim <= 0 for dim in voxel_grid.dims)
+        ):
+            log_and_raise("Voxel grid dimensions and voxel size must be finite and positive")
+        grid_shape = voxel_grid.get_grid_shape()[0]
+        if any(size <= 0 for size in grid_shape):
+            log_and_raise("Voxel grid must contain at least one voxel in each dimension")
+        num_features = voxel_grid.feature_tensor.numel()
+        if capacity is not None and num_features > capacity:
+            log_and_raise(
+                f"Feature tensor too large for buffer: capacity={capacity} new={num_features}"
+            )
+        if num_features != prod(grid_shape):
+            log_and_raise(
+                f"Feature tensor size {num_features} doesn't match grid dims {grid_shape}"
+            )
+
+        return num_features
+
+    def validate_batch(self, voxel_grids: List[VoxelGrid]) -> None:
+        """Check that every grid fits before replacing any part of an environment."""
+        if len(voxel_grids) > self.max_n:
+            log_and_raise(
+                f"Cannot load {len(voxel_grids)} voxel grids, max cache size is {self.max_n}"
+            )
+        for grid in voxel_grids:
+            self._validate_grid(grid, self.features.shape[2])
+
     def load_batch(self, voxel_grids: List[VoxelGrid], env_idx: int) -> None:
         """Load a batch of voxel grids into an environment, replacing existing ones.
 
@@ -484,14 +498,13 @@ class VoxelData:
             voxel_grids: List of VoxelGrid objects to load.
             env_idx: Environment index to load into.
         """
-        self.obstacle_layers[env_idx].fill_(1)
         import numpy as np
 
+        if not 0 <= env_idx < self.num_envs:
+            log_and_raise("Voxel environment index is out of range")
+        self.validate_batch(voxel_grids)
+        self.obstacle_layers[env_idx].fill_(1)
         num_voxels = len(voxel_grids)
-        if num_voxels > self.max_n:
-            log_and_raise(
-                f"Cannot load {num_voxels} voxel grids, max cache size is {self.max_n}"
-            )
 
         if num_voxels == 0:
             self.enable[env_idx, :] = 0
@@ -510,8 +523,6 @@ class VoxelData:
         dims_t = torch.as_tensor(
             np.array(dims_batch), device=self.device_cfg.device, dtype=self.device_cfg.dtype
         )
-
-
         size_t = torch.as_tensor(
             np.array(size_batch), device=self.device_cfg.device, dtype=self.device_cfg.dtype
         ).unsqueeze(-1)
@@ -528,27 +539,10 @@ class VoxelData:
         self.names[env_idx] = names_batch + [None] * (self.max_n - num_voxels)
         self.count[env_idx] = num_voxels
 
-
-        for i in range(num_voxels):
-            flat_buffer = voxel_grids[i].feature_tensor.view(-1)
-            buffer_capacity = self.features.shape[2]
-            n_new = flat_buffer.shape[0]
-            if n_new > buffer_capacity:
-                log_and_raise(
-                    f"Feature tensor too large for buffer: capacity={buffer_capacity}"
-                    f" new={n_new}. Increase max_voxels_per_layer."
-                )
-            grid_shape = voxel_grids[i].get_grid_shape()[0]
-            dims_count = grid_shape[0] * grid_shape[1] * grid_shape[2]
-            if n_new != dims_count:
-                log_and_raise(
-                    f"Feature tensor size {n_new} doesn't match grid dims"
-                    f" {grid_shape} = {dims_count}"
-                )
-            self.features[env_idx, i, :n_new, :] = flat_buffer.view(-1, 1)
-            if n_new < buffer_capacity:
-                self.features[env_idx, i, n_new:, :] = 0
-
+        for i, grid in enumerate(voxel_grids):
+            features = grid.feature_tensor.reshape(-1, 1)
+            self.features[env_idx, i, : features.shape[0]].copy_(features)
+            self.features[env_idx, i, features.shape[0] :] = 0
 
     # -------------------------------------------------------------------------
     # Update Methods
@@ -570,18 +564,10 @@ class VoxelData:
         voxel_name = name if name is not None else voxel_grid.name
         idx = self.get_idx(voxel_name, env_idx)
 
-        feature_tensor = voxel_grid.feature_tensor.view(voxel_grid.feature_tensor.shape[0], -1)
-        buffer_capacity = self.features.shape[2]
-        n_new = feature_tensor.shape[0]
-        if n_new > buffer_capacity:
-            log_and_raise(
-                f"Feature tensor too large for buffer: capacity={buffer_capacity}"
-                f" new={n_new}. Increase max_voxels_per_layer."
-            )
-
-        self.features[env_idx, idx, :n_new, :].copy_(feature_tensor.to(torch.float16))
-        if n_new < buffer_capacity:
-            self.features[env_idx, idx, n_new:, :] = 0
+        n_new = self._validate_grid(voxel_grid, self.features.shape[2])
+        features = voxel_grid.feature_tensor.reshape(-1, 1).to(torch.float16)
+        self.features[env_idx, idx, :n_new].copy_(features)
+        self.features[env_idx, idx, n_new:] = 0
         # params[:3] stores voxel counts (matches load_batch and collision kernel)
         dims_t = torch.as_tensor(
             voxel_grid.dims, device=self.device_cfg.device, dtype=self.device_cfg.dtype
@@ -611,6 +597,30 @@ class VoxelData:
         """
         idx = self.get_idx(name, env_idx)
         self.features[env_idx, idx, :] = features.to(dtype=torch.float16)
+
+    def update_features_at(
+        self, name: str, voxel_coords: torch.Tensor, features: torch.Tensor, env_idx: int = 0
+    ) -> None:
+        """Write one ESDF value per unique grid-local integer xyz index in place."""
+        idx = self.get_idx(name, env_idx)
+        if (
+            voxel_coords.ndim != 2
+            or voxel_coords.shape[1] != 3
+            or voxel_coords.dtype not in (torch.int32, torch.int64)
+        ):
+            log_and_raise("Voxel coordinates must be an integer tensor of shape (N, 3)")
+        n = voxel_coords.shape[0]
+        if features.shape not in ((n,), (n, 1)):
+            log_and_raise("Expected one feature value per voxel coordinate")
+        coords = voxel_coords.to(device=self.features.device, dtype=torch.long)
+        shape = self.params[env_idx, idx, :3].round().long()
+        if ((coords < 0) | (coords >= shape)).any():
+            log_and_raise(f"Voxel coordinates outside grid '{name}'")
+        # Match voxel_idx_to_flat. Each cache slot can be larger than the active grid.
+        flat = (coords[:, 0] * shape[1] + coords[:, 1]) * shape[2] + coords[:, 2]
+        if flat.unique().numel() != n:
+            log_and_raise("Duplicate voxel coordinates would give ambiguous writes")
+        self.features[env_idx, idx, flat, 0] = features.reshape(-1).to(self.features)
 
     def update_pose(
         self,
@@ -676,25 +686,19 @@ class VoxelData:
         Returns:
             VoxelGrid object with current data.
         """
-        import numpy as np
-
         idx = self.get_idx(name, env_idx)
-
-        voxel_params = np.round(
-            self.params[env_idx, idx, :].cpu().numpy().astype(np.float64), 6
-        ).tolist()
-        voxel_pose = Pose(
+        params = self.params[env_idx, idx].tolist()
+        num_features = prod(round(size) for size in params[:3])
+        inverse_pose = Pose(
             position=self.inv_pose[env_idx, idx, :3],
             quaternion=self.inv_pose[env_idx, idx, 3:7],
         )
-        voxel_features = self.features[env_idx, idx, :]
-
         return VoxelGrid(
             name=name,
-            dims=voxel_params[:3],
-            pose=voxel_pose.to_list(),
-            voxel_size=voxel_params[3],
-            feature_tensor=voxel_features,
+            dims=self.dims[env_idx, idx, :3].tolist(),
+            pose=inverse_pose.inverse().to_list(),
+            voxel_size=params[3],
+            feature_tensor=self.features[env_idx, idx, :num_features],
         )
 
     def get_grid_shape(

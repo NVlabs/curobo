@@ -247,8 +247,8 @@ class AttachmentManager:
             surface_radius: Radius for surface-sampled spheres.
             sphere_fit_type: Fitting algorithm.
             world_objects_pose_offset: Obstacle world pose(s) [num_envs] or [1] (broadcast).
-                None uses the scene pose of the first obstacle, i.e. the obstacles are
-                attached where they are in the scene.
+                None uses the first obstacle's current world pose in each environment.
+                The obstacles must form the same rigid group in every environment.
         """
         if self._scene_collision is None:
             log_and_raise(
@@ -260,24 +260,28 @@ class AttachmentManager:
                 "attach_from_scene requires scene_collision.scene_model to be set."
             )
 
-        if isinstance(scene_model, list):
-            scene_model = scene_model[0]
+        if not obstacle_names:
+            log_and_raise("At least one obstacle is required for attachment")
+        scenes = scene_model if isinstance(scene_model, list) else [scene_model]
+        num_envs = self._get_num_envs(joint_states)
+        if not 0 < num_envs <= len(scenes):
+            log_and_raise("Expected one scene per attachment environment")
 
+        # Fit one rigid group in its first obstacle's frame. Resolve the world
+        # transform separately for every environment before disabling any objects.
         obstacles = []
-        for name in obstacle_names:
-            obs = scene_model.get_obstacle(name)
-            if obs is None:
-                log_and_raise(
-                    f"Obstacle '{name}' not found in scene_collision.scene_model."
-                )
-            obstacles.append(obs)
-
-        if world_objects_pose_offset is None and obstacles[0].pose is not None:
-            # Spheres are fit in the frame of the first obstacle (see _obstacles_to_trimesh),
-            # so its scene pose places them where the obstacles are in the world.
-            world_objects_pose_offset = Pose.from_list(
-                obstacles[0].pose, device_cfg=self._device_cfg
-            )
+        poses = []
+        for env_idx, scene in enumerate(scenes[:num_envs]):
+            for index, name in enumerate(obstacle_names):
+                obs = scene.get_obstacle(name)
+                if obs is None or not self._scene_collision.check_obstacle_exists(name, env_idx):
+                    log_and_raise(f"Obstacle '{name}' not found in environment {env_idx}")
+                if env_idx == 0:
+                    obstacles.append(obs)
+                if index == 0:
+                    poses.append(obs.pose)
+        if world_objects_pose_offset is None and poses[0] is not None:
+            world_objects_pose_offset = Pose.from_batch_list(poses, device_cfg=self._device_cfg)
 
         self.attach(
             joint_states,

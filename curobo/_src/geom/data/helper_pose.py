@@ -1,13 +1,31 @@
 # SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
 #
-"""Warp helper functions for pose manipulation in obstacle data.
+"""Host validation and Warp helpers for poses in obstacle data.
 
 These functions are shared across all registered obstacle types
 for indexing and pose loading from obstacle data structs.
 """
 
+from math import isfinite
+from typing import Optional, Sequence
+
 import warp as wp
+
+from curobo._src.util.logging import log_and_raise
+
+
+def validate_obstacle_pose(pose: Optional[Sequence[float]], name: str) -> None:
+    """Check a host xyz and wxyz pose before writing any obstacle buffers."""
+    try:
+        valid = pose is not None and len(pose) == 7 and all(isfinite(v) for v in pose)
+    except (TypeError, ValueError, OverflowError):
+        valid = False
+    if not valid:
+        log_and_raise(f"Obstacle '{name}' pose must contain seven finite values")
+    # Match SceneRuntime's threshold without renormalizing the supplied pose.
+    if sum(v * v for v in pose[3:]) <= 1.0e-12:
+        log_and_raise(f"Obstacle '{name}' pose quaternion must have non-zero norm")
 
 
 @wp.func

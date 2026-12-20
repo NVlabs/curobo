@@ -19,7 +19,7 @@ from curobo._src.geom.data.data_obstacle_bounds import (
     update_world_aabb,
 )
 from curobo._src.geom.data.helper_pose import get_obs_idx, load_transform_from_inv_pose
-from curobo._src.geom.types import Capsule, SceneCfg
+from curobo._src.geom.types import Capsule
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.types.pose import Pose
 from curobo._src.util.logging import log_and_raise
@@ -107,43 +107,6 @@ class CapsuleData:
             num_envs=num_envs,
             device_cfg=device_cfg,
         )
-
-    @classmethod
-    def from_scene_cfg(
-        cls,
-        scene_cfg: SceneCfg,
-        device_cfg: DeviceCfg,
-        env_idx: int = 0,
-        num_envs: int = 1,
-        max_n: Optional[int] = None,
-    ) -> CapsuleData:
-        """Create capsule storage from one scene configuration."""
-        capsules = scene_cfg.capsule
-        num_capsules = len(capsules) if capsules else 0
-        if max_n is None:
-            max_n = max(num_capsules, 1)
-        instance = cls.create_cache(max_n, num_envs, device_cfg)
-        if capsules:
-            instance.load_batch(capsules, env_idx)
-        return instance
-
-    @classmethod
-    def from_batch_scene_cfg(
-        cls,
-        scene_cfg_list: List[SceneCfg],
-        device_cfg: DeviceCfg,
-        max_n: Optional[int] = None,
-    ) -> CapsuleData:
-        """Create capsule storage for multiple environments."""
-        num_envs = len(scene_cfg_list)
-        counts = [len(scene.capsule) if scene.capsule else 0 for scene in scene_cfg_list]
-        if max_n is None:
-            max_n = max(counts) if counts else 1
-        instance = cls.create_cache(max_n, num_envs, device_cfg)
-        for env_idx, scene_cfg in enumerate(scene_cfg_list):
-            if scene_cfg.capsule:
-                instance.load_batch(scene_cfg.capsule, env_idx)
-        return instance
 
     @staticmethod
     def _pack_geometry(
