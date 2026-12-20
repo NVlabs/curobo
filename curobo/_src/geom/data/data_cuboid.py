@@ -29,7 +29,7 @@ from curobo._src.geom.data.helper_pose import (
     get_obs_idx,
     load_transform_from_inv_pose,
 )
-from curobo._src.geom.types import Cuboid, SceneCfg, batch_tensor_cube
+from curobo._src.geom.types import Cuboid, batch_tensor_cube
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.types.pose import Pose
 from curobo._src.util.logging import log_and_raise
@@ -177,73 +177,6 @@ class CuboidData:
             num_envs=num_envs,
             device_cfg=device_cfg,
         )
-
-    @classmethod
-    def from_scene_cfg(
-        cls,
-        scene_cfg: SceneCfg,
-        device_cfg: DeviceCfg,
-        env_idx: int = 0,
-        num_envs: int = 1,
-        max_n: Optional[int] = None,
-    ) -> "CuboidData":
-        """Create CuboidData from a scene configuration.
-
-        Args:
-            scene_cfg: Scene configuration containing cuboid obstacles.
-            device_cfg: Device and dtype configuration.
-            env_idx: Environment index to load the cuboids into.
-            num_envs: Number of environments.
-            max_n: Maximum cuboids to allocate. If None, uses len(scene_cfg.cuboid).
-
-        Returns:
-            CuboidData populated with cuboids from the scene config.
-        """
-        cuboids = scene_cfg.cuboid
-        num_cuboids = len(cuboids) if cuboids else 0
-
-        if max_n is None:
-            max_n = max(num_cuboids, 1)
-
-        instance = cls.create_cache(max_n, num_envs, device_cfg)
-
-        if num_cuboids > 0:
-            instance.load_batch(cuboids, env_idx)
-
-        return instance
-
-    @classmethod
-    def from_batch_scene_cfg(
-        cls,
-        scene_cfg_list: List[SceneCfg],
-        device_cfg: DeviceCfg,
-        max_n: Optional[int] = None,
-    ) -> "CuboidData":
-        """Create CuboidData from a list of scene configurations.
-
-        Each scene config is loaded into a separate environment.
-
-        Args:
-            scene_cfg_list: List of scene configurations, one per environment.
-            device_cfg: Device and dtype configuration.
-            max_n: Maximum cuboids per environment. If None, uses max across scenes.
-
-        Returns:
-            CuboidData populated with cuboids from all scene configs.
-        """
-        num_envs = len(scene_cfg_list)
-        cuboid_counts = [len(cfg.cuboid) if cfg.cuboid else 0 for cfg in scene_cfg_list]
-
-        if max_n is None:
-            max_n = max(cuboid_counts) if cuboid_counts else 1
-
-        instance = cls.create_cache(max_n, num_envs, device_cfg)
-
-        for env_idx, scene_cfg in enumerate(scene_cfg_list):
-            if scene_cfg.cuboid:
-                instance.load_batch(scene_cfg.cuboid, env_idx)
-
-        return instance
 
     # -------------------------------------------------------------------------
     # Load / Add Methods

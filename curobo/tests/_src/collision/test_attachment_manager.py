@@ -404,6 +404,49 @@ class TestObstacleDisableEnable:
 class TestAttachFromScene:
     """Test attach_from_scene that looks up obstacles by name from SceneCollision."""
 
+    @pytest.mark.parametrize("explicit_offset", [False, True])
+    def test_attach_uses_moved_environment_poses(
+        self,
+        multi_env_robot_model: Kinematics,
+        grasp_joint_state: JointState,
+        device_cfg: DeviceCfg,
+        explicit_offset: bool,
+    ) -> None:
+        """FK must place fitted spheres at the selected world pose in each environment."""
+        scene = SceneCfg(
+            cuboid=[Cuboid(name="box", pose=[0.5, 0.0, 0.5, 1, 0, 0, 0], dims=[0.1, 0.04, 0.04])]
+        )
+        collision = SceneCollision.from_config(
+            SceneCollisionCfg(device_cfg=device_cfg, scene_model=[scene, scene])
+        )
+        manager = AttachmentManager(multi_env_robot_model, collision, device_cfg)
+        joints = JointState.from_position(grasp_joint_state.position.repeat(2, 1))
+        targets = [[0.4, 0.1, 0.5, 1, 0, 0, 0], [0.3, -0.2, 0.4, 0.8, 0, 0, 0.6]]
+        for i, target in enumerate(targets):
+            collision.update_obstacle_pose("box", Pose.from_list(target, device_cfg), env_idx=i)
+        override = None
+        if explicit_offset:
+            targets.reverse()
+            override = Pose.from_batch_list(targets, device_cfg)
+        manager.attach_from_scene(
+            joints,
+            ["box"],
+            num_spheres=10,
+            sphere_fit_type=SphereFitType.VOXEL,
+            world_objects_pose_offset=override,
+        )
+        try:
+            envs = torch.arange(2, dtype=torch.int32, device=device_cfg.device)
+            fk = multi_env_robot_model.compute_kinematics(joints, idxs_env=envs)
+            indices = manager.kinematics_params.get_sphere_index_from_link_name("attached_object")
+            fit = manager._last_fit_result
+            centers = fk.robot_spheres.reshape(2, -1, 4)[:, indices[: fit.num_spheres], :3]
+            for i, target in enumerate(targets):
+                expected = Pose.from_list(target, device_cfg).transform_points(fit.centers)
+                torch.testing.assert_close(centers[i], expected.reshape(-1, 3), atol=1e-5, rtol=0)
+        finally:
+            manager.detach()
+
     @pytest.fixture
     def scene_collision(self, device_cfg):
         scene_cfg = SceneCfg(
@@ -480,6 +523,29 @@ class TestAttachFromScene:
             manager_with_scene.attach_from_scene(
                 grasp_joint_state, ["nonexistent_obstacle"],
             )
+
+    def test_cleared_environment_is_rejected_before_attachment(
+        self,
+        multi_env_robot_model: Kinematics,
+        grasp_joint_state: JointState,
+        cube_obstacle: Cuboid,
+        device_cfg: DeviceCfg,
+    ) -> None:
+        """Missing storage in the second environment must leave both robot models untouched."""
+        scene = SceneCfg(cuboid=[cube_obstacle])
+        collision = SceneCollision.from_config(
+            SceneCollisionCfg(device_cfg=device_cfg, scene_model=[scene, scene])
+        )
+        collision.clear_cache(env_idx=1)
+        manager = AttachmentManager(multi_env_robot_model, collision, device_cfg)
+        before = manager.kinematics_params.link_spheres.clone()
+        joints = JointState.from_position(grasp_joint_state.position.repeat(2, 1))
+        with pytest.raises(ValueError, match="environment 1"):
+            manager.attach_from_scene(
+                joints, [cube_obstacle.name], num_spheres=10, sphere_fit_type=SphereFitType.VOXEL
+            )
+        torch.testing.assert_close(manager.kinematics_params.link_spheres, before)
+        assert collision.data.cuboids.enable[0, 0].item() == 1
 
     def test_attach_from_scene_no_scene_collision_raises(
         self, robot_model, device_cfg, grasp_joint_state,

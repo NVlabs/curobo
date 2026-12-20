@@ -30,7 +30,7 @@ from curobo._src.geom.data.helper_pose import (
     get_obs_idx,
     load_transform_from_inv_pose,
 )
-from curobo._src.geom.types import Mesh, SceneCfg
+from curobo._src.geom.types import Mesh
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.types.pose import Pose
 from curobo._src.util.logging import log_and_raise, log_warn
@@ -223,78 +223,6 @@ class MeshData:
             device_cfg=device_cfg,
             max_dist=max_dist,
         )
-
-    @classmethod
-    def from_scene_cfg(
-        cls,
-        scene_cfg: SceneCfg,
-        device_cfg: DeviceCfg,
-        env_idx: int = 0,
-        num_envs: int = 1,
-        max_n: Optional[int] = None,
-        max_dist: float = 0.1,
-    ) -> MeshData:
-        """Create MeshData from a scene configuration.
-
-        Args:
-            scene_cfg: Scene configuration containing mesh obstacles.
-            device_cfg: Device and dtype configuration.
-            env_idx: Environment index to load the meshes into.
-            num_envs: Number of environments.
-            max_n: Maximum meshes to allocate. If None, uses len(scene_cfg.mesh).
-            max_dist: Maximum query distance for mesh SDF.
-
-        Returns:
-            MeshData populated with meshes from the scene config.
-        """
-        meshes = scene_cfg.mesh
-        num_meshes = len(meshes) if meshes else 0
-
-        if max_n is None:
-            max_n = max(num_meshes, 1)
-
-        instance = cls.create_cache(max_n, num_envs, device_cfg, max_dist)
-
-        if num_meshes > 0:
-            instance.load_batch(meshes, env_idx)
-
-        return instance
-
-    @classmethod
-    def from_batch_scene_cfg(
-        cls,
-        scene_cfg_list: List[SceneCfg],
-        device_cfg: DeviceCfg,
-        max_n: Optional[int] = None,
-        max_dist: float = 0.1,
-    ) -> MeshData:
-        """Create MeshData from a list of scene configurations.
-
-        Each scene config is loaded into a separate environment. Mesh geometry
-        is shared across environments when the same mesh name appears.
-
-        Args:
-            scene_cfg_list: List of scene configurations, one per environment.
-            device_cfg: Device and dtype configuration.
-            max_n: Maximum meshes per environment. If None, uses max across scenes.
-            max_dist: Maximum query distance for mesh SDF.
-
-        Returns:
-            MeshData populated with meshes from all scene configs.
-        """
-        num_envs = len(scene_cfg_list)
-        mesh_counts = [len(cfg.mesh) if cfg.mesh else 0 for cfg in scene_cfg_list]
-
-        if max_n is None:
-            max_n = max(mesh_counts) if mesh_counts else 1
-
-        instance = cls.create_cache(max_n, num_envs, device_cfg, max_dist)
-
-        for env_idx, scene_cfg in enumerate(scene_cfg_list):
-            if scene_cfg.mesh:
-                instance.load_batch(scene_cfg.mesh, env_idx)
-
-        return instance
 
     # -------------------------------------------------------------------------
     # Load / Add Methods

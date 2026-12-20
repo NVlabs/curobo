@@ -19,7 +19,7 @@ from curobo._src.geom.data.data_obstacle_bounds import (
     update_world_aabb,
 )
 from curobo._src.geom.data.helper_pose import get_obs_idx, load_transform_from_inv_pose
-from curobo._src.geom.types import Cylinder, SceneCfg
+from curobo._src.geom.types import Cylinder
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.types.pose import Pose
 from curobo._src.util.logging import log_and_raise
@@ -103,43 +103,6 @@ class CylinderData:
             num_envs=num_envs,
             device_cfg=device_cfg,
         )
-
-    @classmethod
-    def from_scene_cfg(
-        cls,
-        scene_cfg: SceneCfg,
-        device_cfg: DeviceCfg,
-        env_idx: int = 0,
-        num_envs: int = 1,
-        max_n: Optional[int] = None,
-    ) -> CylinderData:
-        """Create cylinder storage from one scene configuration."""
-        cylinders = scene_cfg.cylinder
-        num_cylinders = len(cylinders) if cylinders else 0
-        if max_n is None:
-            max_n = max(num_cylinders, 1)
-        instance = cls.create_cache(max_n, num_envs, device_cfg)
-        if cylinders:
-            instance.load_batch(cylinders, env_idx)
-        return instance
-
-    @classmethod
-    def from_batch_scene_cfg(
-        cls,
-        scene_cfg_list: List[SceneCfg],
-        device_cfg: DeviceCfg,
-        max_n: Optional[int] = None,
-    ) -> CylinderData:
-        """Create cylinder storage for multiple environments."""
-        num_envs = len(scene_cfg_list)
-        counts = [len(scene.cylinder) if scene.cylinder else 0 for scene in scene_cfg_list]
-        if max_n is None:
-            max_n = max(counts) if counts else 1
-        instance = cls.create_cache(max_n, num_envs, device_cfg)
-        for env_idx, scene_cfg in enumerate(scene_cfg_list):
-            if scene_cfg.cylinder:
-                instance.load_batch(scene_cfg.cylinder, env_idx)
-        return instance
 
     @staticmethod
     def _get_local_bounds(params: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:

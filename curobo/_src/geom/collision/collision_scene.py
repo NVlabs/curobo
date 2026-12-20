@@ -28,6 +28,7 @@ from curobo._src.geom.data.data_scene import SceneData
 from curobo._src.geom.types import Cuboid, SceneCfg
 from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.types.pose import Pose
+from curobo._src.util.logging import log_and_raise
 
 if TYPE_CHECKING:
     from curobo._src.robot.kinematics.kinematics_state import KinematicsState
@@ -49,9 +50,9 @@ class SceneCollisionCfg:
     scene_model: Optional[Union[SceneCfg, List[SceneCfg]]] = None
     num_envs: int = 1
     max_distance: float = 0.1
-    cache: Optional[Dict[str, int]] = None
+    cache: Optional[Dict[str, int | dict]] = None
 
-    def __post_init__(self):
+    def __post_init__(self) -> None:
         """Post-initialization processing."""
         if self.scene_model is not None and isinstance(self.scene_model, list):
             self.num_envs = len(self.scene_model)
@@ -80,8 +81,10 @@ class SceneCollision:
     #: Device configuration.
     device_cfg: DeviceCfg
 
-    #: CPU reference to scene configuration.
-    scene_model: Optional[Union[SceneCfg, List[SceneCfg]]] = None
+    @property
+    def scene_model(self) -> SceneCfg | list[SceneCfg] | None:
+        """Return the scene references held by the underlying obstacle storage."""
+        return self.data.scene_model
 
     @classmethod
     def from_config(cls, config: SceneCollisionCfg) -> "SceneCollision":
@@ -93,48 +96,12 @@ class SceneCollision:
         Returns:
             Configured SceneCollision.
         """
-        # Determine cache sizes
-        cache = config.cache or {}
-        cuboid_cache = cache.get("cuboid", cache.get("primitive", cache.get("obb", None)))
-        capsule_cache = cache.get("capsule", None)
-        cylinder_cache = cache.get("cylinder", None)
-        mesh_cache = cache.get("mesh", None)
-        voxel_cache = cache.get("voxel", None)
-
-        # Create scene data
-        if config.scene_model is not None:
-            if isinstance(config.scene_model, list):
-                data = SceneData.from_batch_scene_cfg(
-                    config.scene_model,
-                    config.device_cfg,
-                    cuboid_cache=cuboid_cache,
-                    capsule_cache=capsule_cache,
-                    cylinder_cache=cylinder_cache,
-                    mesh_cache=mesh_cache,
-                    voxel_cache=voxel_cache,
-                )
-            else:
-                data = SceneData.from_scene_cfg(
-                    config.scene_model,
-                    config.device_cfg,
-                    num_envs=config.num_envs,
-                    cuboid_cache=cuboid_cache,
-                    capsule_cache=capsule_cache,
-                    cylinder_cache=cylinder_cache,
-                    mesh_cache=mesh_cache,
-                    voxel_cache=voxel_cache,
-                )
-        else:
-            # Create empty cache - only allocate storage for requested types
-            data = SceneData.create_cache(
-                num_envs=config.num_envs,
-                device_cfg=config.device_cfg,
-                cuboid_cache=cuboid_cache,
-                capsule_cache=capsule_cache,
-                cylinder_cache=cylinder_cache,
-                mesh_cache=mesh_cache,
-                voxel_cache=voxel_cache,
-            )
+        cache = dict(config.cache or {})
+        if "cuboid" not in cache:
+            cache["cuboid"] = cache.get("primitive", cache.get("obb"))
+        data = SceneData._from_scene_model(
+            config.scene_model, config.device_cfg, num_envs=config.num_envs, cache=cache
+        )
 
         # Create checker
         checker = CollisionChecker(
@@ -146,19 +113,12 @@ class SceneCollision:
             data=data,
             checker=checker,
             device_cfg=config.device_cfg,
-            scene_model=config.scene_model,
         )
 
     @property
     def collision_types(self) -> Dict[str, bool]:
         """Get active collision types."""
-        return {
-            "cuboid": self.data.has_cuboids(),
-            "capsule": self.data.has_capsules(),
-            "cylinder": self.data.has_cylinders(),
-            "mesh": self.data.has_meshes(),
-            "voxel": self.data.has_voxels(),
-        }
+        return self.data.get_active_types()
 
     @property
     def num_envs(self) -> int:
@@ -437,7 +397,7 @@ class SceneCollision:
     # Obstacle Management
     # -------------------------------------------------------------------------
 
-    def load_collision_model(self, scene_model: SceneCfg, env_idx: int = 0):
+    def load_collision_model(self, scene_model: SceneCfg, env_idx: int = 0) -> None:
         """Load scene obstacles for collision checking.
 
         Args:
@@ -445,14 +405,13 @@ class SceneCollision:
             env_idx: Environment index to load into.
         """
         self.data.load_from_scene_cfg(scene_model, env_idx)
-        self.scene_model = scene_model
 
     def update_obstacle_pose(
         self,
         name: str,
         w_obj_pose: Pose,
         env_idx: int = 0,
-    ):
+    ) -> None:
         """Update pose of an obstacle.
 
         Args:
@@ -516,45 +475,58 @@ class SceneCollision:
     # Voxel Access
     # -------------------------------------------------------------------------
 
+    def _voxel_name(self, env_idx: int, name: str | None) -> str | None:
+        """Resolve a single grid without silently choosing among multiple layers."""
+        if not 0 <= env_idx < self.num_envs:
+            log_and_raise("Voxel environment index is out of range")
+        voxels = self.data.voxels
+        if voxels is None:
+            return None
+        names = voxels.names[env_idx]
+        if not names or names[0] is None:
+            return None
+        if name is not None:
+            return name
+        if len(names) > 1 and names[1] is not None:
+            log_and_raise("Specify a voxel grid name when multiple grids are loaded")
+        return names[0]
+
     def update_voxel_data(
         self,
         voxel_coords: torch.Tensor,
         features: torch.Tensor,
         env_idx: int = 0,
-    ):
-        """Update voxel grid data.
+        *,
+        name: str | None = None,
+    ) -> None:
+        """Update selected ESDF values in an existing voxel grid.
 
         Args:
-            voxel_coords: Voxel coordinates [N, 3].
-            features: Voxel features [N] (float16).
+            voxel_coords: Unique zero-based grid-local integer xyz indices [N, 3].
+            features: ESDF values [N] or [N, 1], cast to the grid's storage dtype.
             env_idx: Environment index.
+            name: Required when the environment contains multiple grids.
         """
-        if self.data.has_voxels():
-            self.data.voxels.update_data(voxel_coords, features, env_idx)
+        name = self._voxel_name(env_idx, name)
+        if name is None:
+            log_and_raise(f"No voxel grid loaded in environment {env_idx}")
+        self.data.voxels.update_features_at(name, voxel_coords, features, env_idx)
 
-    def get_voxel_grid(self, env_idx: int = 0) -> Optional[Cuboid]:
-        """Get voxel grid bounds as a cuboid.
+    def get_voxel_grid(self, env_idx: int = 0, *, name: str | None = None) -> Optional[Cuboid]:
+        """Get the oriented world bounds of a loaded voxel grid.
 
         Args:
             env_idx: Environment index.
+            name: Required when the environment contains multiple grids.
 
         Returns:
             Cuboid representing voxel grid bounds, or None if no voxels.
         """
-        if not self.data.has_voxels():
+        name = self._voxel_name(env_idx, name)
+        if name is None:
             return None
-        voxels = self.data.voxels
-        # Extract grid bounds from voxel data
-        origin = voxels.grid_origin[env_idx].cpu().numpy()
-        dims = voxels.grid_dims.cpu().numpy()
-        voxel_size = float(voxels.voxel_size[env_idx].item())
-        size = dims * voxel_size
-        center = origin + size / 2
-        return Cuboid(
-            name=f"voxel_grid_{env_idx}",
-            pose=[float(center[0]), float(center[1]), float(center[2]), 1, 0, 0, 0],
-            dims=[float(size[0]), float(size[1]), float(size[2])],
-        )
+        grid = self.data.voxels.get_voxel_grid(name, env_idx)
+        return Cuboid(name=grid.name, pose=grid.pose, dims=grid.dims, device_cfg=self.device_cfg)
 
 
 def create_scene_collision(config: SceneCollisionCfg) -> SceneCollision:
