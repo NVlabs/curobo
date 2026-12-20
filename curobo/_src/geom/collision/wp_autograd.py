@@ -3,9 +3,8 @@
 #
 """PyTorch autograd functions for Warp-based collision queries.
 
-These unified wrappers query all registered obstacle types in a
-scene and accumulate results into a single buffer. The generic collision kernels
-handle type dispatch via Warp function overloading.
+These wrappers launch a specialized kernel for each obstacle type in the
+scene and accumulate results into a single buffer.
 
 Autograd Functions:
 - SphereObstacleCollision: Regular sphere collision (single timestep)
@@ -28,6 +27,7 @@ from curobo._src.geom.collision.wp_sweep_collision_kernel import (
     get_tiled_swept_collision_kernel,
 )
 from curobo._src.geom.data.data_collision_layers import collision_layers_to_warp
+from curobo._src.geom.data.registry import OBSTACLE_WARP_TYPES
 from curobo._src.util.warp import get_warp_device_stream
 
 if TYPE_CHECKING:
@@ -97,13 +97,13 @@ class SphereObstacleCollision(torch.autograd.Function):
         else:
             block_dim = select_collision_block_dim(n)
             for data_idx, data in enumerate(valid_data):
-                obs_set = data.to_warp()
-                kernel = get_tiled_collision_kernel(obs_set._cls, data.max_n, h, n, block_dim)
+                obs_type = OBSTACLE_WARP_TYPES[type(data)]
+                kernel = get_tiled_collision_kernel(obs_type, data.max_n, h, n, block_dim)
                 wp.launch_tiled(
                     kernel,
                     dim=(b * h,),
                     inputs=[
-                        obs_set,
+                        data.to_warp(),
                         spheres_wp,
                         weight_wp,
                         eta_wp,
@@ -218,15 +218,15 @@ class SweptSphereObstacleCollision(torch.autograd.Function):
         else:
             block_dim = select_collision_block_dim(n)
             for data_idx, data in enumerate(valid_data):
-                obs_set = data.to_warp()
+                obs_type = OBSTACLE_WARP_TYPES[type(data)]
                 kernel = get_tiled_swept_collision_kernel(
-                    obs_set._cls, data.max_n, enable_speed_metric, h, n, block_dim
+                    obs_type, data.max_n, enable_speed_metric, h, n, block_dim
                 )
                 wp.launch_tiled(
                     kernel,
                     dim=(b * h,),
                     inputs=[
-                        obs_set,
+                        data.to_warp(),
                         spheres_wp,
                         weight_wp,
                         eta_wp,

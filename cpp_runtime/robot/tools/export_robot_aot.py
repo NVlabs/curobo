@@ -818,6 +818,55 @@ def _collision_block_dim(num_spheres: int) -> int:
     return select_collision_block_dim(num_spheres)
 
 
+def _export_collision_kernels(
+    output_dir: Path,
+    arch: str,
+    scene_capacities: dict[str, int],
+    num_spheres: int,
+    *,
+    trajopt_horizon: int | None = None,
+) -> dict[str, dict[str, Any]]:
+    """Export per-type IK collision kernels or the three TrajOpt collision variants."""
+    from curobo._src.geom.collision.wp_collision_kernel import get_tiled_collision_kernel
+    from curobo._src.geom.collision.wp_sweep_collision_kernel import (
+        get_tiled_swept_collision_kernel,
+    )
+    from curobo._src.geom.data.registry import OBSTACLE_SPECS
+
+    if num_spheres <= 0:
+        return {}
+
+    exported = {}
+    block_dim = _collision_block_dim(num_spheres)
+    stage = "ik" if trajopt_horizon is None else "trajopt"
+    for name, capacity in scene_capacities.items():
+        if capacity <= 0:
+            continue
+        obs_type = OBSTACLE_SPECS[name].warp_type
+        # IK and single-environment validation both use horizon 1. The discrete
+        # kernel only needs the horizon for multi-environment indexing.
+        single_state = get_tiled_collision_kernel(obs_type, capacity, 1, num_spheres, block_dim)
+        if trajopt_horizon is None:
+            kernels = {f"collision_{name}": single_state}
+        else:
+            kernels = {
+                f"collision_{name}": get_tiled_swept_collision_kernel(
+                    obs_type, capacity, True, trajopt_horizon, num_spheres, block_dim
+                ),
+                f"metrics_collision_{name}": get_tiled_collision_kernel(
+                    obs_type, capacity, trajopt_horizon, num_spheres, block_dim
+                ),
+                f"validation_collision_{name}": single_state,
+            }
+        for key, kernel in kernels.items():
+            metadata = _export_warp_kernel(
+                kernel, output_dir, f"{stage}_{key}", arch, strip_hash=False, block_dim=block_dim
+            )
+            metadata["max_obstacles"] = capacity
+            exported[key] = metadata
+    return exported
+
+
 def export_ik_kernels(
     output_dir: Path,
     arch: str,
@@ -831,12 +880,6 @@ def export_ik_kernels(
     ensure_curobo_on_path()
     from cpp_runtime.robot.kernels.ik import create_seed_ik_kernels
     from curobo._src.cost.wp_cspace_position import _make_forward_cspace_position_kernel
-    from curobo._src.geom.collision.wp_collision_kernel import get_tiled_collision_kernel
-    from curobo._src.geom.data.data_capsule import CapsuleDataWarp
-    from curobo._src.geom.data.data_cuboid import CuboidDataWarp
-    from curobo._src.geom.data.data_cylinder import CylinderDataWarp
-    from curobo._src.geom.data.data_mesh import MeshDataWarp
-    from curobo._src.geom.data.data_voxel import VoxelDataWarp
     from curobo._src.optim.util.levenberg_marquardt_step import LevenbergMarquardtStep
     from curobo._src.util.warp import init_warp
 
@@ -877,50 +920,7 @@ def export_ik_kernels(
         )
     )
 
-    if num_spheres <= 0:
-        return exported, num_residuals
-
-    obstacle_types = {
-        "cuboid": CuboidDataWarp,
-        "capsule": CapsuleDataWarp,
-        "cylinder": CylinderDataWarp,
-        "mesh": MeshDataWarp,
-        "voxel": VoxelDataWarp,
-    }
-    block_dim = _collision_block_dim(num_spheres)
-    for name, obstacle_type in obstacle_types.items():
-        capacity = scene_capacities[name]
-        if capacity <= 0:
-            continue
-        collision_kernel = get_tiled_collision_kernel(capacity, 1, num_spheres, block_dim)
-        overload = wp.overload(
-            collision_kernel,
-            [
-                obstacle_type,
-                wp.array(dtype=wp.vec4),
-                wp.array(dtype=wp.float32),
-                wp.array(dtype=wp.float32),
-                wp.array(dtype=wp.int32),
-                wp.array(dtype=wp.float32),
-                wp.array(dtype=wp.float32),
-                wp.uint8,
-                wp.uint8,
-                wp.uint8,
-                wp.array(dtype=wp.uint32),
-                wp.array2d(dtype=wp.uint32),
-            ],
-        )
-        collision_metadata = _export_warp_kernel(
-            overload,
-            output_dir,
-            f"ik_collision_{name}",
-            arch,
-            strip_hash=False,
-            block_dim=block_dim,
-        )
-        collision_metadata["block_dim"] = block_dim
-        collision_metadata["max_obstacles"] = capacity
-        exported[f"collision_{name}"] = collision_metadata
+    exported.update(_export_collision_kernels(output_dir, arch, scene_capacities, num_spheres))
     return exported, num_residuals
 
 
@@ -1777,17 +1777,6 @@ def export_trajopt_kernels(
     from curobo._src.curobolib.backends.cuda_core_backend.trajectory_config import (
         TrajectoryKernelCfg,
     )
-    from curobo._src.geom.collision.wp_collision_kernel import (
-        get_tiled_collision_kernel,
-    )
-    from curobo._src.geom.collision.wp_sweep_collision_kernel import (
-        get_tiled_swept_collision_kernel,
-    )
-    from curobo._src.geom.data.data_capsule import CapsuleDataWarp
-    from curobo._src.geom.data.data_cuboid import CuboidDataWarp
-    from curobo._src.geom.data.data_cylinder import CylinderDataWarp
-    from curobo._src.geom.data.data_mesh import MeshDataWarp
-    from curobo._src.geom.data.data_voxel import VoxelDataWarp
     from curobo._src.util.warp import init_warp
 
     init_warp()
@@ -1910,118 +1899,11 @@ def export_trajopt_kernels(
         }
     )
 
-    if num_spheres > 0:
-        obstacle_types = {
-            "cuboid": CuboidDataWarp,
-            "capsule": CapsuleDataWarp,
-            "cylinder": CylinderDataWarp,
-            "mesh": MeshDataWarp,
-            "voxel": VoxelDataWarp,
-        }
-        block_dim = _collision_block_dim(num_spheres)
-        for name, obstacle_type in obstacle_types.items():
-            capacity = scene_capacities[name]
-            if capacity <= 0:
-                continue
-            collision_kernel = get_tiled_swept_collision_kernel(
-                capacity, True, horizon, num_spheres, block_dim
-            )
-            overload = wp.overload(
-                collision_kernel,
-                [
-                    obstacle_type,
-                    wp.array(dtype=wp.vec4),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.int32),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.float32),
-                    wp.uint8,
-                    wp.uint8,
-                    wp.uint8,
-                    wp.array(dtype=wp.uint32),
-                    wp.array2d(dtype=wp.uint32),
-                ],
-            )
-            metadata = _export_warp_kernel(
-                overload,
-                output_dir,
-                f"trajopt_collision_{name}",
-                arch,
-                strip_hash=False,
-                block_dim=block_dim,
-            )
-            metadata["max_obstacles"] = capacity
-            kernels[f"collision_{name}"] = metadata
-
-            metrics_collision_kernel = get_tiled_collision_kernel(
-                capacity, horizon, num_spheres, block_dim
-            )
-            metrics_overload = wp.overload(
-                metrics_collision_kernel,
-                [
-                    obstacle_type,
-                    wp.array(dtype=wp.vec4),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.int32),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.float32),
-                    wp.uint8,
-                    wp.uint8,
-                    wp.uint8,
-                    wp.array(dtype=wp.uint32),
-                    wp.array2d(dtype=wp.uint32),
-                ],
-            )
-            metrics_metadata = _export_warp_kernel(
-                metrics_overload,
-                output_dir,
-                f"trajopt_metrics_collision_{name}",
-                arch,
-                strip_hash=False,
-                block_dim=block_dim,
-            )
-            metrics_metadata["max_obstacles"] = capacity
-            kernels[f"metrics_collision_{name}"] = metrics_metadata
-
-            validation_collision_kernel = get_tiled_collision_kernel(
-                capacity,
-                # Native validation is single-environment. This kernel uses horizon
-                # only for multi-environment indexing, so one state works for any
-                # planner- or MPC-owned validation capacity without another export.
-                1,
-                num_spheres,
-                block_dim,
-            )
-            validation_overload = wp.overload(
-                validation_collision_kernel,
-                [
-                    obstacle_type,
-                    wp.array(dtype=wp.vec4),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.int32),
-                    wp.array(dtype=wp.float32),
-                    wp.array(dtype=wp.float32),
-                    wp.uint8,
-                    wp.uint8,
-                    wp.uint8,
-                    wp.array(dtype=wp.uint32),
-                    wp.array2d(dtype=wp.uint32),
-                ],
-            )
-            validation_metadata = _export_warp_kernel(
-                validation_overload,
-                output_dir,
-                f"trajopt_validation_collision_{name}",
-                arch,
-                strip_hash=False,
-                block_dim=block_dim,
-            )
-            validation_metadata["max_obstacles"] = capacity
-            kernels[f"validation_collision_{name}"] = validation_metadata
+    kernels.update(
+        _export_collision_kernels(
+            output_dir, arch, scene_capacities, num_spheres, trajopt_horizon=horizon
+        )
+    )
 
     self_collision_kernel = compile_trajopt_self_collision_kernel(
         output_dir,
@@ -2368,16 +2250,9 @@ def export_robot(args: argparse.Namespace) -> Path:
                 rrt_shortcut_state_capacity,
             )
             rrt_kernels["kinematics"] = trajopt_kinematics_kernel
-            for name in (
-                "collision_cuboid",
-                "collision_capsule",
-                "collision_cylinder",
-                "collision_mesh",
-                "collision_voxel",
-                "self_collision",
-            ):
-                if name in ik_kernels:
-                    rrt_kernels[name] = ik_kernels[name]
+            for name, metadata in ik_kernels.items():
+                if name.startswith("collision_") or name == "self_collision":
+                    rrt_kernels[name] = metadata
             rrt_manifest = {
                 "schema_version": 9,
                 "arch": arch,
