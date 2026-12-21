@@ -609,10 +609,12 @@ class TestSelfCollisionCostGradients:
             kernel_gradient * upstream_gradient.unsqueeze(-1),
         )
 
-    def test_sum_collision_exact_and_aabb_match(self, device_cfg: DeviceCfg) -> None:
+    @pytest.mark.parametrize("pair_repeats", [501, 512, 513])
+    def test_sum_collision_exact_and_aabb_match(
+        self, device_cfg: DeviceCfg, pair_repeats: int
+    ) -> None:
         """Sum every positive pair cost and gradient in exact and link-AABB kernels."""
         num_spheres = 3
-        pair_repeats = 501
         collision_pairs = torch.tensor(
             [[0, 1], [0, 2]], device=device_cfg.device, dtype=torch.int16
         ).repeat((pair_repeats, 1))
