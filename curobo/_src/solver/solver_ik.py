@@ -170,6 +170,7 @@ class IKSolver:
 
         robot_model = self.auxiliary_rollout.transition_model.robot_model
         locked_joint_state = robot_model.lock_jointstate
+        self._previous_result_processor: Optional[WarpIKResultProcessor] = None
         self._result_processor = WarpIKResultProcessor(
             IKResultProcessorConfig(
                 device_cfg=self.device_cfg,
@@ -373,12 +374,19 @@ class IKSolver:
     def disable_joint_position_tracking(self):
         self.core.disable_joint_position_tracking()
 
+    def _reset_previous_processor(self) -> None:
+        if self._previous_result_processor is not None:
+            self._previous_result_processor.reset_shape()
+            self._previous_result_processor = None
+
     def reset_shape(self):
+        self._reset_previous_processor()
         self._result_processor.reset_shape()
         self.core.reset_shape()
 
     def reset_cuda_graph(self):
         self.core.reset_cuda_graph()
+        self._reset_previous_processor()
         self._result_processor.reset_cuda_graph()
 
     # -------------------------------------------------------------------
@@ -406,6 +414,7 @@ class IKSolver:
         self.core.reset_seed()
 
     def destroy(self):
+        self._reset_previous_processor()
         self._result_processor.reset_cuda_graph()
         if self.seed_ik_solver is not None:
             self.seed_ik_solver.destroy()
@@ -593,6 +602,17 @@ class IKSolver:
         """Select and assemble IK results with the shape-managed processor."""
         result_processor = getattr(self, "_result_processor", None)
         if use_specialized_result_processor and result_processor is not None:
+            # Direct IK and the planner often alternate between one and several
+            # solutions. Keep at most two captures for the same rollout buffers.
+            if result_processor.is_cuda_graph_initialized:
+                if result_processor._metrics_result is not metrics_result:
+                    self._reset_previous_processor()
+                elif return_seeds != result_processor._return_seeds:
+                    previous = self._previous_result_processor
+                    if previous is None:
+                        previous = WarpIKResultProcessor(result_processor._config)
+                    self._previous_result_processor = result_processor
+                    self._result_processor = result_processor = previous
             result = result_processor.process(
                 opt_result,
                 metrics_result,

@@ -411,7 +411,7 @@ class TestIKSolverGetResult:
         solver = IKSolver(config)
         tool_frames = solver.kinematics.tool_frames
 
-        def solve_at_height(height: float) -> IKSolverResult:
+        def solve_at_height(height: float, count: int = 1) -> IKSolverResult:
             pose = Pose(
                 position=torch.tensor(
                     [[0.4, 0.0, height]], **cuda_device_cfg.as_torch_dict()
@@ -424,19 +424,31 @@ class TestIKSolverGetResult:
                 {tool_frames[0]: pose.unsqueeze(1)},
                 ordered_tool_frames=tool_frames,
             )
-            return solver.solve_pose(goal_tool_poses=goal, return_seeds=1)
+            return solver.solve_pose(goal_tool_poses=goal, return_seeds=count)
 
         first_result = solve_at_height(0.4)
         first_solution = first_result.solution.clone()
         result_graph = solver._result_processor._result_graph
         assert solver._result_processor.is_cuda_graph_initialized
 
+        multiple = solve_at_height(0.45, 8)
+        assert multiple.solution.shape[1] == 8
+        multiple_graph = solver._result_processor._result_graph
         second_result = solve_at_height(0.5)
         assert solver._result_processor._result_graph is result_graph
         assert second_result.success[0, 0]
         assert not torch.equal(second_result.solution, first_solution)
 
-        solver._result_processor.reset_cuda_graph()
+        solve_at_height(0.4, 8)
+        assert solver._result_processor._result_graph is multiple_graph
+        # A third count replaces the least recently used capture.
+        assert solve_at_height(0.45, 2).solution.shape[1] == 2
+        assert not result_graph.is_initialized
+        assert multiple_graph.is_initialized
+        solve_at_height(0.5, 8)
+        assert solver._result_processor._result_graph is multiple_graph
+        solver.destroy()
+        assert not multiple_graph.is_initialized
         assert not solver._result_processor.is_cuda_graph_initialized
 
 
