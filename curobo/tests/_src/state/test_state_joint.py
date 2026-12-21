@@ -19,6 +19,42 @@ from curobo._src.state.state_joint import JointState
 from curobo._src.types.device_cfg import DeviceCfg
 
 
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+@pytest.mark.parametrize("resize", [False, True])
+def test_copy_spline_state(device, resize):
+    from curobo._src.types.control_space import ControlSpace
+
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+
+    cfg = DeviceCfg(device=torch.device(device))
+    src = JointState.zeros((2, 10, 3), cfg)
+    src.knot = torch.ones((2, 5, 3), device=device)
+    src.knot_dt = torch.tensor([0.1, 0.2], device=device)
+    src.control_space = ControlSpace.BSPLINE_3
+    dst = JointState.zeros((1, 10, 3) if resize else src.position.shape, cfg)
+    if not resize:
+        dst.knot = torch.zeros_like(src.knot)
+        dst.knot_dt = torch.zeros_like(src.knot_dt)
+        pointers = (dst.knot.data_ptr(), dst.knot_dt.data_ptr())
+
+    dst.copy_(src, allow_clone=resize)
+    torch.testing.assert_close(dst.knot, src.knot)
+    torch.testing.assert_close(dst.knot_dt, src.knot_dt)
+    assert dst.control_space == src.control_space
+    assert dst.knot.data_ptr() != src.knot.data_ptr()
+    assert dst.knot_dt.data_ptr() != src.knot_dt.data_ptr()
+    if not resize:
+        assert pointers == (dst.knot.data_ptr(), dst.knot_dt.data_ptr())
+
+    if not resize:
+        src.knot = src.knot[:, :3]
+        with pytest.raises(ValueError):
+            dst.copy_(src, allow_clone=False)
+        dst.copy_(src)
+        torch.testing.assert_close(dst.knot, src.knot)
+
+
 class TestJointState:
     """Test JointState class."""
 
