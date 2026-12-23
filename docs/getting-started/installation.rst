@@ -57,6 +57,16 @@ matching install command:
    uv pip install .[cu12-torch]       # fresh install (includes PyTorch)
    uv pip install .[cu12]             # if PyTorch is already installed
 
+Warp wheels on PyPI are built with CUDA 13 and need an R580 or newer driver, so with a CUDA 12
+driver Warp sees no GPU. Replace it with Warp's CUDA 12 wheel from
+`NVIDIA's Warp releases <https://github.com/NVIDIA/warp/releases>`_, choosing the release and CPU
+architecture matching your environment. For example, on Linux x86-64:
+
+.. code-block:: bash
+
+   uv pip install \
+     'https://github.com/NVIDIA/warp/releases/download/v1.20.1/warp_lang-1.20.1+cu12-py3-none-manylinux_2_28_x86_64.whl'
+
 Step 4: Test your installation
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
