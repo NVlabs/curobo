@@ -62,6 +62,7 @@ def test_motion_planner_public_pose_api_forwards_relative_target(
     planner._destroyed = True
     planner._plan_pose_single = Mock(return_value=object())
     planner._plan_pose_goalset = Mock(return_value=object())
+    planner.trajopt_solver = SimpleNamespace(config=SimpleNamespace(initial_check_interval=50))
     target = _relative_target()
 
     planner.plan_pose(
@@ -234,7 +235,7 @@ def test_batch_motion_planner_graph_seed_forwards_relative_target(
     planner._get_graph_seed_trajectories = Mock(return_value=seed_traj)
     planner.ik_solver = SimpleNamespace(solve_pose=ik_solve)
     planner.trajopt_solver = SimpleNamespace(
-        config=SimpleNamespace(num_seeds=2),
+        config=SimpleNamespace(num_seeds=2, initial_check_interval=50),
         action_horizon=3,
         evaluate_pose_seed=evaluate_seed,
         solve_pose=trajopt_solve,

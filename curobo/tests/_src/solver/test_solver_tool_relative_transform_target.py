@@ -64,6 +64,7 @@ def _make_solve_state(batch_size: int = 2) -> SolveState:
 class _CapturingCore:
     def __init__(self):
         self.kinematics = SimpleNamespace(tool_frames=["tool"])
+        self.auxiliary_rollout = SimpleNamespace(horizon=1)
         self.kwargs = None
 
     def prepare_goal_buffer(self, **kwargs):
@@ -206,6 +207,7 @@ def test_ik_solve_pose_forwards_relative_target(monkeypatch):
 
 def test_trajopt_solve_pose_forwards_relative_target():
     solver = object.__new__(TrajOptSolver)
+    solver.core = _CapturingCore()
     solver.config = SimpleNamespace(
         max_batch_size=2,
         num_seeds=1,
@@ -213,7 +215,7 @@ def test_trajopt_solve_pose_forwards_relative_target():
         multi_env=False,
     )
     captured = {}
-    expected_result = object()
+    expected_result = SimpleNamespace()
 
     def solve_impl(**kwargs):
         captured.update(kwargs)
