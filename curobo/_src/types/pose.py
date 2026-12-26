@@ -454,12 +454,17 @@ class Pose(Sequence):
     def to_list(self, q_xyzw=False):
         return self.tolist(q_xyzw)
 
-    def tolist(self, q_xyzw=False):
+    def tolist(self, q_xyzw: bool = False) -> list:
+        """Return one row per pose, keeping a single pose as a flat list of seven values."""
         if q_xyzw:
-            q = self.quaternion.cpu().squeeze().tolist()
-            return self.position.cpu().squeeze().tolist() + [q[1], q[2], q[3], q[0]]
-
-        return self.position.cpu().squeeze().tolist() + self.quaternion.cpu().squeeze().tolist()
+            rows = torch.cat(
+                (self.position, self.quaternion[..., 1:], self.quaternion[..., :1]), dim=-1
+            )
+        else:
+            rows = self.get_pose_vector()
+        if rows.ndim == 2 and rows.shape[0] == 1:
+            rows = rows[0]
+        return rows.tolist()
 
     def clone(self):
         return Pose(

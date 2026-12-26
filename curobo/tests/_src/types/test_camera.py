@@ -4,6 +4,8 @@
 
 """Unit tests for CameraObservation."""
 
+from pathlib import Path
+
 # Third Party
 import pytest
 import torch
@@ -15,6 +17,18 @@ from curobo._src.types.pose import Pose
 
 class TestCameraObservation:
     """Test CameraObservation class."""
+
+    def test_save_batched_poses(self, tmp_path: Path) -> None:
+        """Store one seven-component pose per camera."""
+        position = torch.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+        quaternion = torch.tensor([[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]])
+        camera = CameraObservation(pose=Pose(position, quaternion))
+        path = tmp_path / "cameras.pt"
+
+        camera.save_to_file(str(path))
+
+        data = torch.load(path, weights_only=True)
+        assert data["pose"] == torch.cat((position, quaternion), dim=-1).tolist()
 
     def test_clone_has_independent_resolution(self):
         source = CameraObservation(resolution=[480, 640])
