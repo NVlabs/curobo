@@ -288,6 +288,8 @@ class TestPose:
 
         assert pose.tolist(q_xyzw=q_xyzw) == expected
         assert pose.to_list(q_xyzw=q_xyzw) == expected
+        assert pose.unsqueeze(1).tolist(q_xyzw=q_xyzw) == expected
+        assert pose.unsqueeze(-1).tolist(q_xyzw=q_xyzw) == expected
 
     def test_pose_clone(self, device_cfg):
         """Test cloning pose."""
