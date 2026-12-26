@@ -24,6 +24,38 @@ def device_cfg(request):
     return DeviceCfg(device=torch.device(device))
 
 
+@pytest.mark.parametrize("as_goal", [False, True])
+@pytest.mark.parametrize(
+    "index, dtype",
+    [
+        (1, torch.int64),
+        (-1, torch.int32),
+        (0, torch.int16),
+        (2, torch.int8),
+        (0, torch.uint16),
+        (1, torch.uint32),
+        (2, torch.uint64),
+    ],
+)
+def test_scalar_tensor_batch_index(
+    device_cfg: DeviceCfg, as_goal: bool, index: int, dtype: torch.dtype
+) -> None:
+    """Scalar tensor indices select the same singleton batch as Python integers."""
+    poses = ToolPose(
+        tool_frames=["left", "right"],
+        position=torch.rand(3, 2, 2, 3, **device_cfg.as_torch_dict()),
+        quaternion=torch.rand(3, 2, 2, 4, **device_cfg.as_torch_dict()),
+    )
+    batch = poses.as_goal() if as_goal else poses
+    selected = batch[torch.tensor(index, dtype=dtype, device=device_cfg.device)]
+    expected = batch[index]
+
+    assert selected.batch_size == 1
+    assert selected.tool_frames == batch.tool_frames
+    torch.testing.assert_close(selected.position, expected.position)
+    torch.testing.assert_close(selected.quaternion, expected.quaternion)
+
+
 class TestToolPose:
     """Test ToolPose class: 4D FK output [batch, horizon, num_links, 3/4]."""
 
