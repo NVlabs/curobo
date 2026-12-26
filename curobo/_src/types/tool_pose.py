@@ -19,13 +19,14 @@ from curobo._src.types.pose import Pose
 from curobo._src.util.logging import log_and_raise
 
 
-def _is_scalar_batch_index(idx: Union[int, torch.Tensor]) -> bool:
-    """Return whether indexing selects one item and removes the batch dimension."""
-    return isinstance(idx, int) or (
-        isinstance(idx, torch.Tensor)
-        and idx.ndim == 0
-        and idx.dtype in (torch.int8, torch.int16, torch.int32, torch.int64)
-    )
+def _index_batch(data: torch.Tensor, idx: Union[int, slice, torch.Tensor]) -> torch.Tensor:
+    """Preserve a singleton batch when a scalar index removes the leading axis."""
+    selected = data[idx]
+    if selected.ndim == data.ndim - 1 and (
+        isinstance(idx, int) or (isinstance(idx, torch.Tensor) and idx.ndim == 0)
+    ):
+        return selected.unsqueeze(0)
+    return selected
 
 
 @dataclass
@@ -138,19 +139,13 @@ class ToolPose(Sequence):
     def __len__(self):
         return len(self.tool_frames)
 
-    def __getitem__(self, idx: Union[int, str, torch.Tensor]) -> Union[Pose, ToolPose]:
+    def __getitem__(self, idx: Union[int, str, slice, torch.Tensor]) -> Union[Pose, ToolPose]:
         if isinstance(idx, str):
             return self.get_link_pose(idx)
-        if _is_scalar_batch_index(idx):
-            return ToolPose(
-                tool_frames=self.tool_frames,
-                position=self.position[idx].unsqueeze(0),
-                quaternion=self.quaternion[idx].unsqueeze(0),
-            )
         return ToolPose(
             tool_frames=self.tool_frames,
-            position=self.position[idx],
-            quaternion=self.quaternion[idx],
+            position=_index_batch(self.position, idx),
+            quaternion=_index_batch(self.quaternion, idx),
         )
 
     def reorder_links(self, ordered_tool_frames: List[str]) -> ToolPose:
@@ -332,19 +327,13 @@ class GoalToolPose(Sequence):
     def __len__(self):
         return len(self.tool_frames)
 
-    def __getitem__(self, idx: Union[int, str, torch.Tensor]) -> Union[Pose, GoalToolPose]:
+    def __getitem__(self, idx: Union[int, str, slice, torch.Tensor]) -> Union[Pose, GoalToolPose]:
         if isinstance(idx, str):
             return self.get_link_pose(idx)
-        if _is_scalar_batch_index(idx):
-            return GoalToolPose(
-                tool_frames=self.tool_frames,
-                position=self.position[idx].unsqueeze(0),
-                quaternion=self.quaternion[idx].unsqueeze(0),
-            )
         return GoalToolPose(
             tool_frames=self.tool_frames,
-            position=self.position[idx],
-            quaternion=self.quaternion[idx],
+            position=_index_batch(self.position, idx),
+            quaternion=_index_batch(self.quaternion, idx),
         )
 
     def reorder_links(self, ordered_tool_frames: List[str]) -> GoalToolPose:

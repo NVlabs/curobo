@@ -26,7 +26,16 @@ def device_cfg(request):
 
 @pytest.mark.parametrize("as_goal", [False, True])
 @pytest.mark.parametrize(
-    "index, dtype", [(1, torch.int64), (-1, torch.int32), (0, torch.int16), (2, torch.int8)]
+    "index, dtype",
+    [
+        (1, torch.int64),
+        (-1, torch.int32),
+        (0, torch.int16),
+        (2, torch.int8),
+        (0, torch.uint16),
+        (1, torch.uint32),
+        (2, torch.uint64),
+    ],
 )
 def test_scalar_tensor_batch_index(
     device_cfg: DeviceCfg, as_goal: bool, index: int, dtype: torch.dtype
