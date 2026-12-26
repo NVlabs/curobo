@@ -273,6 +273,24 @@ class TestPose:
         pose_list = pose.tolist(q_xyzw=True)
         assert pose_list[6] == 1.0  # w at end
 
+    @pytest.mark.parametrize("q_xyzw", [False, True])
+    @pytest.mark.parametrize("batch_size", [1, 2, 4])
+    def test_tolist_round_trip(self, device_cfg: DeviceCfg, batch_size: int, q_xyzw: bool) -> None:
+        """Keep each position paired with its quaternion in either component order."""
+        rows = [
+            [1.0, 2.0, 3.0, 1.0, 0.0, 0.0, 0.0],
+            [4.0, 5.0, 6.0, 0.0, 1.0, 0.0, 0.0],
+            [7.0, 8.0, 9.0, 0.0, 0.0, 1.0, 0.0],
+            [0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 1.0],
+        ][:batch_size]
+        pose = Pose.from_batch_list(rows, device_cfg, q_xyzw=q_xyzw)
+        expected = rows[0] if batch_size == 1 else rows
+
+        assert pose.tolist(q_xyzw=q_xyzw) == expected
+        assert pose.to_list(q_xyzw=q_xyzw) == expected
+        assert pose.unsqueeze(1).tolist(q_xyzw=q_xyzw) == expected
+        assert pose.unsqueeze(-1).tolist(q_xyzw=q_xyzw) == expected
+
     def test_pose_clone(self, device_cfg):
         """Test cloning pose."""
         position = torch.tensor([[1.0, 2.0, 3.0]], **device_cfg.as_torch_dict())
