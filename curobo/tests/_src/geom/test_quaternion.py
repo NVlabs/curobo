@@ -157,6 +157,20 @@ def test_axis_angle_error(device):
     assert float(error) == pytest.approx(3.1416, abs=1e-4)  # pi (180 degrees)
 
 
+def test_axis_angle_error_batch(device):
+    """A batch gives one angle per quaternion pair."""
+    half = torch.deg2rad(torch.tensor([10.0, 90.0, 170.0], device=device)) / 2.0
+    zeros = torch.zeros_like(half)
+    goal = torch.tensor([[1.0, 0.0, 0.0, 0.0]], device=device).repeat(3, 1)
+    # Rotations of 10, 90 and 170 degrees around the X axis
+    current = torch.stack([torch.cos(half), torch.sin(half), zeros, zeros], dim=-1)
+
+    error = angular_distance_axis_angle(goal, current)
+
+    assert error.shape == (3,)
+    assert torch.allclose(error, 2.0 * half, atol=1e-4)
+
+
 def test_axis_angle_error_gradcheck(device):
     """Test gradient accuracy for axis_angle_error using gradcheck."""
     # Create test quaternions with double precision for better numerical accuracy

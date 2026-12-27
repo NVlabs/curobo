@@ -16,6 +16,9 @@
 
 ### Bug Fixes & Misc.
 
+- Fix `angular_distance_axis_angle()`, and with it `Pose.angular_distance()` and `Pose.distance()`,
+  returning an N x N tensor that paired every quaternion with every other one for a batch of N.
+  The result now has one rotation angle per pair, as documented.
 - Speed up Python scene reloads by batching obstacles by type and reusing collision
   buffers. Reloading one environment preserves the scenes in other environments.
 - Check obstacle poses, cache capacity, and voxel feature counts before replacing

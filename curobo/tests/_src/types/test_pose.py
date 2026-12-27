@@ -370,7 +370,9 @@ class TestPose:
         pose1 = Pose(position=position.clone(), quaternion=quaternion1)
         pose2 = Pose(position=position.clone(), quaternion=quaternion2)
         ang_dist = pose1.angular_distance(pose2)
-        assert ang_dist.shape == (1, 1)
+        assert ang_dist.shape == (1,)
+        expected = torch.tensor([torch.pi / 2], **device_cfg.as_torch_dict())
+        assert torch.allclose(ang_dist, expected, atol=1e-3)
 
     def test_pose_angular_distance_phi3(self, device_cfg):
         """Test computing angular distance with phi3 metric."""
