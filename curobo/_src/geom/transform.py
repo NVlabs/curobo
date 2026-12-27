@@ -1111,7 +1111,7 @@ class BatchTransformPose(torch.autograd.Function):
         adj_quaternion2: torch.Tensor,
     ):
         b, _ = position.view(-1, 3).shape
-
+        init_warp()
         if out_position is None:
             out_position = torch.zeros_like(position2)
         if out_quaternion is None:
