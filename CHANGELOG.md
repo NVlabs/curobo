@@ -59,6 +59,9 @@
 - Use the tensor device's cached shared-memory capacity when sizing RNEA launch
   configurations instead of assuming a fixed 100 KB per SM. Export C++ runtime
   launch profiles using the target GPU's per-SM capacity.
+- Initialize Warp in `pose_multiply()` for equal-shaped poses, so `Pose.multiply()` no longer raises
+  `AttributeError: 'NoneType' object has no attribute 'cpu_device'` when it is the first Warp call
+  of a process.
 
 ### Breaking Changes
 

@@ -4,6 +4,10 @@
 
 """Comprehensive tests for transform functions."""
 
+# Standard Library
+import subprocess
+import sys
+
 # Third Party
 import pytest
 import torch
@@ -228,3 +232,20 @@ class TestTransformEdgeCases:
         transformed = batch_transform_points(position, quaternion, points)
 
         assert transformed.shape == (batch_size, 1, 3)
+
+
+def test_pose_multiply_is_usable_as_the_first_warp_call():
+    """pose_multiply on equal-shaped poses initializes Warp itself, like the other transforms."""
+    # A fresh interpreter, so no earlier test has initialized Warp for this call.
+    code = (
+        "import torch\n"
+        "from curobo._src.geom.transform import pose_multiply\n"
+        "position = torch.ones(2, 3)\n"
+        "quaternion = torch.tensor([[1.0, 0.0, 0.0, 0.0]]).repeat(2, 1)\n"
+        "out_position, out_quaternion = pose_multiply(position, quaternion, position, quaternion)"
+        "\n"
+        "assert torch.allclose(out_position, torch.full((2, 3), 2.0))\n"
+        "assert torch.allclose(out_quaternion, quaternion)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
