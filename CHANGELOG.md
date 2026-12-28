@@ -59,6 +59,9 @@
 - Use the tensor device's cached shared-memory capacity when sizing RNEA launch
   configurations instead of assuming a fixed 100 KB per SM. Export C++ runtime
   launch profiles using the target GPU's per-SM capacity.
+- Fix `Mesh.from_pointcloud()` returning a flat face list with inward-facing triangles.
+  `get_trimesh_mesh()` built an unusable mesh from it, so saving the mesh or merging the
+  scene raised an `IndexError` or `ValueError`.
 
 ### Breaking Changes
 

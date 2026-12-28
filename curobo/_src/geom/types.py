@@ -783,7 +783,7 @@ class Mesh(Obstacle):
             pointcloud = pointcloud[dist > filter_close_points]
 
         if len(pointcloud) == 0:
-            return Mesh(name, pose=pose, vertices=[[0, 0, 0]], faces=[0, 0, 0])
+            return Mesh(name, pose=pose, vertices=[[0, 0, 0]], faces=[[0, 0, 0]])
 
         pts = np.asarray(pointcloud, dtype=np.float64)
         origin = pts.min(axis=0) - pitch
@@ -828,9 +828,11 @@ class Mesh(Obstacle):
             quad_verts = quad_verts.reshape(-1, 3).astype(np.float64) * pitch + origin
             n = len(coords)
             idx = np.arange(n) * 4 + vi
+            # The quad templates are ordered clockwise seen from outside the voxel,
+            # so reverse them to get triangles with outward normals.
             tri_faces = np.column_stack([
-                idx, idx + 1, idx + 2,
-                idx, idx + 2, idx + 3,
+                idx, idx + 2, idx + 1,
+                idx, idx + 3, idx + 2,
             ]).reshape(-1, 3)
 
             verts_list.append(quad_verts)
@@ -838,12 +840,12 @@ class Mesh(Obstacle):
             vi += n * 4
 
         if not verts_list:
-            return Mesh(name, pose=pose, vertices=[[0, 0, 0]], faces=[0, 0, 0])
+            return Mesh(name, pose=pose, vertices=[[0, 0, 0]], faces=[[0, 0, 0]])
 
         all_verts = np.concatenate(verts_list, axis=0)
         all_faces = np.concatenate(faces_list, axis=0)
 
-        return Mesh(name, pose=pose, vertices=all_verts.tolist(), faces=all_faces.flatten().tolist())
+        return Mesh(name, pose=pose, vertices=all_verts.tolist(), faces=all_faces.tolist())
 
 
 @dataclass
