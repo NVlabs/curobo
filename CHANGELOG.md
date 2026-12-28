@@ -59,6 +59,10 @@
 - Use the tensor device's cached shared-memory capacity when sizing RNEA launch
   configurations instead of assuming a fixed 100 KB per SM. Export C++ runtime
   launch profiles using the target GPU's per-SM capacity.
+- Fix `Capsule.get_trimesh_mesh()` centering the mesh on the capsule frame instead of on the
+  `base`-to-`tip` segment. Meshes made from a capsule, such as those from
+  `Scene.get_mesh_world()`, were shifted along z unless `base` and `tip` were symmetric
+  about the origin.
 
 ### Breaking Changes
 
