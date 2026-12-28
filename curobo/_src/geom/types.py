@@ -970,16 +970,11 @@ class VoxelGrid(Obstacle):
             xyzr_tensor: XYZR tensor of voxel grid with r referring to voxel size.
         """
         trange, low, high = self.get_grid_shape()
-        inv_voxel_size = 1.0 / self.voxel_size
-        x = torch.linspace(1, trange[0], trange[0], device=device_cfg.device) - round(
-            (0.5 * self.dims[0]) * inv_voxel_size
-        )
-        y = torch.linspace(1, trange[1], trange[1], device=device_cfg.device) - round(
-            (0.5 * self.dims[1]) * inv_voxel_size
-        )
-        z = torch.linspace(1, trange[2], trange[2], device=device_cfg.device) - round(
-            (0.5 * self.dims[2]) * inv_voxel_size
-        )
+        # The collision kernels centre the grid on the origin, so shift by half the voxel
+        # count. Rounding that half put the points on voxel corners for odd counts.
+        x = torch.linspace(1, trange[0], trange[0], device=device_cfg.device) - 0.5 * trange[0]
+        y = torch.linspace(1, trange[1], trange[1], device=device_cfg.device) - 0.5 * trange[1]
+        z = torch.linspace(1, trange[2], trange[2], device=device_cfg.device) - 0.5 * trange[2]
         x = x * self.voxel_size - 0.5 * self.voxel_size
         y = y * self.voxel_size - 0.5 * self.voxel_size
         z = z * self.voxel_size - 0.5 * self.voxel_size

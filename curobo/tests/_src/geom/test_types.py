@@ -425,6 +425,22 @@ class TestVoxelGrid:
         xyzr = voxel.create_xyzr_tensor(transform_to_origin=True, device_cfg=device_cfg)
         assert xyzr.shape[-1] == 4
 
+    @pytest.mark.parametrize("num_voxels", [4, 5, 7])
+    def test_voxelgrid_create_xyzr_tensor_voxel_centers(self, cpu_cuda_device_cfg, num_voxels):
+        """Test that XYZR points are the voxel centers of a grid centered on the origin."""
+        voxel_size = 0.1
+        voxel = VoxelGrid(
+            name="grid",
+            pose=[0, 0, 0, 1, 0, 0, 0],
+            dims=[num_voxels * voxel_size] * 3,
+            voxel_size=voxel_size,
+        )
+        xyzr = voxel.create_xyzr_tensor(device_cfg=cpu_cuda_device_cfg)
+
+        centers = (torch.arange(num_voxels) + 0.5 - 0.5 * num_voxels) * voxel_size
+        expected = torch.stack(torch.meshgrid(centers, centers, centers, indexing="ij"), dim=-1)
+        assert torch.allclose(xyzr[:, :3].cpu(), expected.reshape(-1, 3), atol=1e-6)
+
     def test_voxelgrid_clone(self, device_cfg):
         """Test cloning voxel grid."""
         feature_tensor = torch.rand(100, 1, device=device_cfg.device)

@@ -59,6 +59,8 @@
 - Use the tensor device's cached shared-memory capacity when sizing RNEA launch
   configurations instead of assuming a fixed 100 KB per SM. Export C++ runtime
   launch profiles using the target GPU's per-SM capacity.
+- Fix `VoxelGrid.create_xyzr_tensor()` returning voxel corners instead of voxel centers
+  when the grid has an odd number of voxels along an axis.
 
 ### Breaking Changes
 
