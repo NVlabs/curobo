@@ -179,6 +179,27 @@ class TestCapsule:
         mesh = capsule.get_trimesh_mesh()
         assert mesh is not None
 
+    @pytest.mark.parametrize("base_z, tip_z", [(0.0, 0.3), (-0.15, 0.15), (0.2, 0.5)])
+    def test_capsule_get_trimesh_follows_base_and_tip(self, base_z, tip_z):
+        """Test that the capsule mesh surrounds the base-to-tip segment."""
+        radius = 0.05
+        capsule = Capsule(
+            name="cap",
+            pose=[0, 0, 0, 1, 0, 0, 0],
+            radius=radius,
+            base=[0, 0, base_z],
+            tip=[0, 0, tip_z],
+        )
+        mesh = capsule.get_trimesh_mesh()
+        vertices = np.asarray(mesh.vertices)
+
+        # Every vertex is one radius away from the closest point on the segment.
+        closest = np.zeros_like(vertices)
+        closest[:, 2] = np.clip(vertices[:, 2], base_z, tip_z)
+        distance = np.linalg.norm(vertices - closest, axis=1)
+        np.testing.assert_allclose(distance, radius, atol=1e-6)
+        np.testing.assert_allclose(mesh.bounds[:, 2], [base_z - radius, tip_z + radius], atol=1e-6)
+
     def test_capsule_invalid_orientation_raises(self):
         """Test that invalid capsule orientation raises error."""
         capsule = Capsule(

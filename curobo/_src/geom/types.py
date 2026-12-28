@@ -414,7 +414,11 @@ class Capsule(Obstacle):
             log_and_raise(
                 "Capsule to Mesh is only supported when base and tip are at xy origin with a positive height"
             )
-        m = trimesh.creation.capsule(radius=self.radius, height=self.tip[2] - self.base[2])
+        m = trimesh.creation.capsule(radius=self.radius, height=height)
+        # trimesh builds the capsule around its own origin, so move it onto the
+        # base-to-tip segment.
+        segment_center_z = 0.5 * (self.base[2] + self.tip[2])
+        m.apply_translation([0.0, 0.0, segment_center_z - m.bounds[:, 2].mean()])
         if self.color is not None:
             color_visual = trimesh.visual.color.ColorVisuals(
                 mesh=m, face_colors=self.color, vertex_colors=self.color
