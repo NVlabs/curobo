@@ -555,10 +555,12 @@ class Pose(Sequence):
         Mathematical Imaging and Vision 35 (2009): 155-164 for phi_3 metric.
 
         Args:
-            current_quat: other pose quaternion. Shape: [..., 4]
+            other_pose: Pose to measure the distance to. Quaternion shape: [..., 4]
+            use_phi3: Use the phi_3 metric instead of the rotation angle.
 
         Returns:
-            Angular distance in range [0,1]. Shape: [...]
+            Rotation angle in radians, or the phi_3 distance in range [0,1] when
+            ``use_phi3`` is set. Shape: [...]
         """
         if use_phi3:
             quat_distance = angular_distance_phi3(self.quaternion, other_pose.quaternion)
