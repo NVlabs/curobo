@@ -341,6 +341,28 @@ class TestMesh:
         mesh = Mesh.from_pointcloud(pointcloud, pitch=0.1, filter_close_points=0.5)
         assert mesh is not None
 
+    def test_mesh_from_pointcloud_trimesh(self):
+        """Test that a pointcloud mesh is a closed triangle mesh with outward normals."""
+        pitch = 0.05
+        pointcloud = np.random.default_rng(0).uniform(-0.1, 0.1, (500, 3))
+        origin = pointcloud.min(axis=0) - pitch
+        voxels = np.unique(np.floor((pointcloud - origin) / pitch).astype(np.int64), axis=0)
+
+        mesh = Mesh.from_pointcloud(pointcloud, pitch=pitch)
+        trimesh_mesh = mesh.get_trimesh_mesh()
+
+        assert trimesh_mesh.faces.ndim == 2
+        assert trimesh_mesh.faces.shape[1] == 3
+        assert trimesh_mesh.faces.max() < len(trimesh_mesh.vertices)
+        assert trimesh_mesh.is_watertight
+        # Volume is negative when the triangles face inward.
+        assert trimesh_mesh.volume == pytest.approx(len(voxels) * pitch**3)
+
+    def test_mesh_from_pointcloud_empty_trimesh(self):
+        """Test that the mesh returned for an empty pointcloud has one triangle."""
+        mesh = Mesh.from_pointcloud(np.zeros((0, 3)))
+        assert mesh.get_trimesh_mesh(process=False).faces.shape == (1, 3)
+
 
 class TestPointCloud:
     """Test PointCloud class."""
