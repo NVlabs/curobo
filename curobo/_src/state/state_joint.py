@@ -229,6 +229,7 @@ class JointState(State):
         self.joint_names = in_joint_state.joint_names
         self.knot = in_joint_state.knot
         self.knot_dt = in_joint_state.knot_dt
+        self.control_space = in_joint_state.control_space
         return self
 
     def _same_shape(self, new_js: JointState):
@@ -244,6 +245,10 @@ class JointState(State):
             same_shape = check_tensor_shapes(new_js.acceleration, self.acceleration)
             if not same_shape:
                 return False
+        if new_js.knot is not None and not check_tensor_shapes(new_js.knot, self.knot):
+            return False
+        if new_js.knot_dt is not None and not check_tensor_shapes(new_js.knot_dt, self.knot_dt):
+            return False
         return same_shape
 
     @get_profiler_decorator("JointState/copy_")
@@ -266,9 +271,18 @@ class JointState(State):
                     in_joint_state.dt,
                 )
             )
+            if in_joint_state.knot is not None:
+                self.knot.copy_(in_joint_state.knot)
+                self.control_space = in_joint_state.control_space
+            if in_joint_state.knot_dt is not None:
+                self.knot_dt.copy_(in_joint_state.knot_dt)
             return self
         else:
             if not allow_clone:
+                if in_joint_state.knot is not None and not check_tensor_shapes(in_joint_state.knot, self.knot):
+                    log_and_raise("Cannot copy spline knots into a missing or differently shaped buffer")
+                if in_joint_state.knot_dt is not None and not check_tensor_shapes(in_joint_state.knot_dt, self.knot_dt):
+                    log_and_raise("Cannot copy knot_dt into a missing or differently shaped buffer")
                 log_and_raise(
                     "current state has shape: "
                     + str(self.position.shape)
