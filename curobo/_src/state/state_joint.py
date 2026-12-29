@@ -211,12 +211,18 @@ class JointState(State):
 
     def detach(self):
         self.position = self.position.detach()
-        self.velocity = self.velocity.detach()
-        self.acceleration = self.acceleration.detach()
+        if self.velocity is not None:
+            self.velocity = self.velocity.detach()
+        if self.acceleration is not None:
+            self.acceleration = self.acceleration.detach()
         if self.jerk is not None:
             self.jerk = self.jerk.detach()
         if self.dt is not None:
             self.dt = self.dt.detach()
+        if self.knot is not None:
+            self.knot = self.knot.detach()
+        if self.knot_dt is not None:
+            self.knot_dt = self.knot_dt.detach()
         return self
 
     def copy_reference(self, in_joint_state: JointState):
