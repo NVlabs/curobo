@@ -59,6 +59,8 @@
 - Use the tensor device's cached shared-memory capacity when sizing RNEA launch
   configurations instead of assuming a fixed 100 KB per SM. Export C++ runtime
   launch profiles using the target GPU's per-SM capacity.
+- Fix a `TypeError` when cloning the `CSpaceParams` of a one-joint robot, or when passing a
+  one-element tensor as a velocity, acceleration, or jerk scale.
 
 ### Breaking Changes
 
