@@ -331,3 +331,37 @@ def test_get_topk_seeds_supports_relative_only_result_without_goalset_index():
 
     assert selected.goalset_index is None
     torch.testing.assert_close(selected.solution, solution[:, 1:2])
+
+
+@pytest.mark.parametrize("device", ["cpu", "cuda"])
+def test_topk_keeps_path_errors_and_validity_with_the_selected_seed(device: str) -> None:
+    """The two problems pick different seeds. Each should keep its own validation results."""
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("CUDA unavailable")
+    costs = torch.tensor([[3.0, 1.0, 2.0], [1.0, 3.0, 2.0]], device=device)
+    controls = costs[:, :, None, None].expand(2, 3, 4, 2).contiguous()
+    valid = costs < 2
+    result = TrajOptSolverResult(
+        success=valid.clone(),
+        solution=controls,
+        optimized_seeds=controls.clone(),
+        position_error=costs.clone(),
+        rotation_error=costs.clone(),
+        seed_cost=costs,
+        total_cost_reshaped=costs.clone(),
+        seed_rank=costs.argsort(dim=1),
+        batch_size=2,
+        num_seeds=3,
+        feasible=valid.clone(),
+        debug_info={"validation": {"path": valid.clone()}},
+        path_position_error=controls * 0.01,
+        path_rotation_error=controls * 0.02,
+    )
+
+    best = result.get_topk_seeds(1)
+
+    torch.testing.assert_close(best.path_position_error, best.solution * 0.01)
+    torch.testing.assert_close(best.path_rotation_error, best.solution * 0.02)
+    torch.testing.assert_close(best.feasible, best.success)
+    torch.testing.assert_close(best.debug_info["validation"]["path"], best.success)
+    assert result.debug_info["validation"]["path"].shape == (2, 3)

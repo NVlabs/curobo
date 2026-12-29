@@ -520,6 +520,15 @@ class TrajOptSolverResult(BaseSolverResult):
         new_result.rotation_error = torch.gather(self.rotation_error, dim=1, index=topk_seeds)
         new_result.seed_cost = torch.gather(self.seed_cost, dim=1, index=topk_seeds)
         new_result.seed_rank = torch.gather(self.seed_rank, dim=1, index=topk_seeds)
+        if self.feasible is not None:
+            new_result.feasible = self.feasible.gather(1, topk_seeds)
+        for name, mask in self.debug_info.get("validation", {}).items():
+            new_result.debug_info["validation"][name] = mask.gather(1, topk_seeds)
+        for name in ("path_position_error", "path_rotation_error"):
+            errors = getattr(self, name)
+            if errors is not None:
+                indices = topk_seeds[:, :, None, None].expand(-1, -1, *errors.shape[2:])
+                setattr(new_result, name, errors.gather(1, indices))
         if self.timeopt_duration is not None:
             new_result.timeopt_duration = torch.gather(self.timeopt_duration, 1, topk_seeds)
 
