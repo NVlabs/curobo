@@ -80,8 +80,12 @@ class CameraObservation:
             self.image_segmentation.copy_(new_data.image_segmentation)
         if self.projection_matrix is not None:
             self.projection_matrix.copy_(new_data.projection_matrix)
-        if self.projection_rays is not None:
-            self.projection_rays.copy_(new_data.projection_rays)
+        if self.intrinsics is not None and new_data.intrinsics is not None:
+            # Single-camera intrinsics can be [3, 3] or [1, 3, 3].
+            dst = self.intrinsics
+            if dst.ndim == 2:
+                dst = dst.unsqueeze(0)
+            dst.copy_(new_data.intrinsics)
         if self.pose is not None:
             self.pose.copy_(new_data.pose)
         if self.timestamp is not None:
@@ -92,6 +96,12 @@ class CameraObservation:
             self.instance_image.copy_(new_data.instance_image)
         self.depth_to_meter = new_data.depth_to_meter
         self.resolution = new_data.resolution
+        if self.projection_rays is not None:
+            if new_data.projection_rays is not None:
+                self.projection_rays.copy_(new_data.projection_rays)
+            else:
+                # The new frame hasn't computed its rays yet. Reuse the existing buffer.
+                self.update_projection_rays()
 
     @get_profiler_decorator("camera/clone")
     def clone(self):

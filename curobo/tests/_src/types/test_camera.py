@@ -10,6 +10,7 @@ import torch
 
 # CuRobo
 from curobo._src.types.camera import CameraObservation
+from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.types.pose import Pose
 
 
@@ -560,3 +561,32 @@ class TestCameraObservation:
         # Rays should be different after update
         assert not torch.allclose(cam.projection_rays, old_rays)
 
+
+@pytest.mark.parametrize("batched_destination", [False, True])
+@pytest.mark.parametrize("cache_destination", [False, True])
+@pytest.mark.parametrize("cache_source", [False, True])
+def test_copy_camera_calibration(
+    cuda_device_cfg: DeviceCfg, cache_destination: bool, cache_source: bool, batched_destination: bool
+) -> None:
+    """Use the new calibration without replacing the buffers used by CUDA graphs."""
+    depth = torch.ones(1, 48, 64, **cuda_device_cfg.as_torch_dict())
+    intrinsics = depth.new_tensor([[[60, 0, 32], [0, 60, 24], [0, 0, 1]]])
+    if not batched_destination:
+        intrinsics = intrinsics[0]
+    dst = CameraObservation(depth_image=depth, intrinsics=intrinsics, depth_to_meter=0.001)
+    src = CameraObservation(
+        depth_image=depth * 2,
+        intrinsics=depth.new_tensor([[[90, 0, 30], [0, 85, 20], [0, 0, 1]]]),
+        depth_to_meter=1.0,
+    )
+    if cache_destination:
+        dst.update_projection_rays()
+    if cache_source:
+        src.update_projection_rays()
+    rays = dst.projection_rays
+    dst.copy_(src)
+    assert dst.intrinsics is intrinsics
+    if cache_destination:
+        assert dst.projection_rays is rays
+    torch.testing.assert_close(dst.intrinsics.view(1, 3, 3), src.intrinsics)
+    torch.testing.assert_close(dst.get_pointcloud(), src.get_pointcloud())
