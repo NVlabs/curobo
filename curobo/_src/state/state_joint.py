@@ -183,6 +183,9 @@ class JointState(State):
             acceleration,
             jerk=jerk,
             dt=device_cfg.to_device(self.dt) if self.dt is not None else None,
+            knot=device_cfg.to_device(self.knot) if self.knot is not None else None,
+            knot_dt=device_cfg.to_device(self.knot_dt) if self.knot_dt is not None else None,
+            control_space=self.control_space,
             device_cfg=device_cfg,
             joint_names=self.joint_names,
         )
