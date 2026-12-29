@@ -1256,6 +1256,26 @@ class MotionPlanner:
             if torch.count_nonzero(trajopt_result.success) > 0:
                 break
 
+            # Refinement can cut through an obstacle even when the fitted detour is valid.
+            if (
+                used_graph_seed
+                and not _should_evaluate_seed_before_trajopt(self.config, used_graph_seed)
+                and _can_evaluate_seed(self.config, seed_fitter, self._warming_up)
+            ):
+                # The evaluator reuses the solver's output buffers.
+                trajopt_result = trajopt_result.clone()
+                seed_result = self.trajopt_solver.evaluate_cspace_seed(
+                    goal_state,
+                    current_state,
+                    seed_traj,
+                    trajectory_source=trajectory_source,
+                    seed_valid_mask=self._last_graph_seed_success,
+                )
+                total_time += seed_result.total_time
+                if torch.count_nonzero(seed_result.success) > 0:
+                    trajopt_result = seed_result
+                    break
+
         if trajopt_result is not None:
             trajopt_result.total_time = total_time
             trajopt_result.solve_time = solve_time
