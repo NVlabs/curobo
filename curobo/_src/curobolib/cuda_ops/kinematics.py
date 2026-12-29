@@ -21,6 +21,13 @@ from curobo._src.types.device_cfg import DeviceCfg
 from curobo._src.util.logging import log_and_raise
 
 
+def _pack_float4_gradient(gradient: torch.Tensor) -> torch.Tensor:
+    """A contiguous slice can still start between aligned float4 addresses."""
+    if not gradient.is_contiguous() or gradient.data_ptr() % 16:
+        return gradient.clone(memory_format=torch.contiguous_format)
+    return gradient
+
+
 class KinematicsFusedFunction(Function):
     @staticmethod
     def create_buffers(
@@ -309,6 +316,12 @@ class KinematicsFusedFunction(Function):
             if grad_in_com is None:
                 grad_in_com = ctx.grad_in_com
 
+            # Autograd can supply expanded or strided views even for contiguous outputs.
+            grad_in_link_pos = grad_in_link_pos.contiguous()
+            grad_in_link_quat = _pack_float4_gradient(grad_in_link_quat)
+            grad_in_spheres = _pack_float4_gradient(grad_in_spheres)
+            grad_in_com = grad_in_com.contiguous()
+
             num_spheres = grad_in_spheres.shape[2]
             if not ctx.compute_spheres:
                 num_spheres = 0
@@ -334,6 +347,7 @@ class KinematicsFusedFunction(Function):
                 ctx.compute_jacobian and grad_in_link_jacobian is not None
             )
             if fused_jacobian_backward:
+                grad_in_link_jacobian = grad_in_link_jacobian.contiguous()
                 check_float32_tensors(device, grad_in_link_jacobian=grad_in_link_jacobian)
             if not fused_jacobian_backward or has_standard_cotangent:
                 kinematics_cu.launch_kinematics_link_wrench_backward(
