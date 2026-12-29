@@ -887,13 +887,10 @@ class TestBSplineInterpolation:
             device_cfg=device_cfg,
         )
 
-        start_idx = torch.zeros(batch_size, dtype=torch.int32, device=device_cfg.device)
-        goal_idx = torch.ones(batch_size, dtype=torch.int32, device=device_cfg.device) * (
-            horizon - 1
-        )
-        use_implicit_goal_state = torch.zeros(
-            batch_size, dtype=torch.uint8, device=device_cfg.device
-        )
+        start_idx = torch.arange(batch_size, dtype=torch.int32, device=device_cfg.device)
+        goal_idx = torch.arange(batch_size, dtype=torch.int32, device=device_cfg.device)
+        # The first trajectory ends at its last knot. The second uses the goal state.
+        use_implicit_goal_state = torch.tensor([0, 1], dtype=torch.uint8, device=device_cfg.device)
 
         out_traj, traj_steps = get_batch_interpolated_trajectory(
             raw_traj,
@@ -910,3 +907,6 @@ class TestBSplineInterpolation:
         # Check output
         assert out_traj.position.shape[0] == batch_size
         assert out_traj.position.shape[2] == dof
+        torch.testing.assert_close(out_traj.position[:, 0], start_state.position)
+        torch.testing.assert_close(out_traj.position[0, -1], knot[0, -1])
+        torch.testing.assert_close(out_traj.position[1, -1], goal_state.position[1])
