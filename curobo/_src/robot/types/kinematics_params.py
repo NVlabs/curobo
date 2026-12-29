@@ -467,6 +467,7 @@ class KinematicsParams:
                 self.link_masses_com.clone() if self.link_masses_com is not None else None
             ),
             link_inertias=self.link_inertias.clone() if self.link_inertias is not None else None,
+            device_cfg=self.device_cfg,
             grasp_contact_link_names=self.grasp_contact_link_names.copy() if self.grasp_contact_link_names is not None else None,
             link_level_data=(
                 self.link_level_data.clone() if self.link_level_data is not None else None
