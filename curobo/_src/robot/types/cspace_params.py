@@ -53,15 +53,15 @@ class CSpaceParams:
 
     #: Velocity scale for each joint. Accepts a scalar or a list of values for each joint.
     #: This is used to scale the velocity limits for each joint.
-    velocity_scale: Union[float, List[float]] = 1.0
+    velocity_scale: Union[float, List[float], torch.Tensor] = 1.0
 
     #: Acceleration scale for each joint. Accepts a scalar or a list of values for each joint.
     #: This is used to scale the acceleration limits for each joint.
-    acceleration_scale: Union[float, List[float]] = 1.0
+    acceleration_scale: Union[float, List[float], torch.Tensor] = 1.0
 
     #: Jerk scale for each joint. Accepts a scalar or a list of values for each joint.
     #: This is used to scale the jerk limits for each joint.
-    jerk_scale: Union[float, List[float]] = 1.0
+    jerk_scale: Union[float, List[float], torch.Tensor] = 1.0
 
     #: Position limit clip value. This is used to clip the position limits for each joint.
     #: Accepts a scalar or a list of values for each joint. This is useful to truncate limits
@@ -81,20 +81,9 @@ class CSpaceParams:
                 [self.max_acceleration for _ in self.joint_names]
             )
 
-        if isinstance(self.velocity_scale, float) or len(self.velocity_scale) == 1:
-            self.velocity_scale = self.device_cfg.to_device(
-                [self.velocity_scale for _ in self.joint_names]
-            ).view(-1)
-
-        if isinstance(self.acceleration_scale, float) or len(self.acceleration_scale) == 1:
-            self.acceleration_scale = self.device_cfg.to_device(
-                [self.acceleration_scale for _ in self.joint_names]
-            ).view(-1)
-
-        if isinstance(self.jerk_scale, float) or len(self.jerk_scale) == 1 and len(self.joint_names) > 1:
-            self.jerk_scale = self.device_cfg.to_device(
-                [self.jerk_scale for _ in self.joint_names]
-            ).view(-1)
+        self.velocity_scale = self._expand_scale(self.velocity_scale)
+        self.acceleration_scale = self._expand_scale(self.acceleration_scale)
+        self.jerk_scale = self._expand_scale(self.jerk_scale)
 
         if isinstance(self.max_acceleration, List):
             self.max_acceleration = self.device_cfg.to_device(self.max_acceleration)
@@ -102,13 +91,6 @@ class CSpaceParams:
             self.max_jerk = [self.max_jerk for _ in self.joint_names]
         if isinstance(self.max_jerk, List):
             self.max_jerk = self.device_cfg.to_device(self.max_jerk)
-        if isinstance(self.velocity_scale, List):
-            self.velocity_scale = self.device_cfg.to_device(self.velocity_scale)
-
-        if isinstance(self.acceleration_scale, List):
-            self.acceleration_scale = self.device_cfg.to_device(self.acceleration_scale)
-        if isinstance(self.jerk_scale, List):
-            self.jerk_scale = self.device_cfg.to_device(self.jerk_scale)
         if isinstance(self.position_limit_clip, List):
             self.position_limit_clip = self.device_cfg.to_device(self.position_limit_clip)
 
@@ -145,6 +127,20 @@ class CSpaceParams:
                     + " does not match default_joint_position shape: "
                     + str(dof)
                 )
+
+    def _expand_scale(self, scale: Union[float, List[float], torch.Tensor]) -> torch.Tensor:
+        """Move a scale to the device, repeating a single value for every joint.
+
+        Args:
+            scale: Scalar, or a list or tensor with one value or one value per joint.
+
+        Returns:
+            torch.Tensor: Scale with one value per joint.
+        """
+        scale = self.device_cfg.to_device(scale).view(-1)
+        if scale.shape[0] == 1 and len(self.joint_names) > 1:
+            scale = scale.repeat(len(self.joint_names))
+        return scale
 
     def inplace_reindex(self, joint_names: List[str]):
         """Change order of joints in configuration space tensors to match given order of names.

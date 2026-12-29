@@ -841,6 +841,38 @@ class TestCSpaceParamsMethods:
         cloned.default_joint_position[0] = 999.0
         assert cspace.default_joint_position[0] != 999.0
 
+    def test_cspace_cfg_clone_single_joint(self, cuda_device_cfg):
+        """Test cloning CSpaceParams of a robot with one joint."""
+        cspace = CSpaceParams(
+            joint_names=["joint1"],
+            velocity_scale=0.5,
+            acceleration_scale=[0.25],
+            device_cfg=cuda_device_cfg,
+        )
+
+        cloned = cspace.clone()
+
+        assert cloned.velocity_scale.tolist() == [0.5]
+        assert cloned.acceleration_scale.tolist() == [0.25]
+        assert cloned.jerk_scale.tolist() == [1.0]
+
+        # Verify independence
+        cloned.velocity_scale[0] = 0.1
+        assert cspace.velocity_scale.tolist() == [0.5]
+
+    @pytest.mark.parametrize("name", ["velocity_scale", "acceleration_scale", "jerk_scale"])
+    @pytest.mark.parametrize("as_tensor", [True, False])
+    def test_cspace_cfg_single_scale_applies_to_all_joints(self, cuda_device_cfg, name, as_tensor):
+        """Test that a scale with one element is repeated for every joint."""
+        scale = cuda_device_cfg.to_device([0.25]) if as_tensor else [0.25]
+        cspace = CSpaceParams(
+            joint_names=["joint1", "joint2", "joint3"],
+            device_cfg=cuda_device_cfg,
+            **{name: scale},
+        )
+
+        assert getattr(cspace, name).tolist() == [0.25, 0.25, 0.25]
+
     def test_cspace_cfg_copy_(self, cuda_device_cfg):
         """Test in-place copy of CSpaceParams."""
         joint_names = ["joint1", "joint2"]
