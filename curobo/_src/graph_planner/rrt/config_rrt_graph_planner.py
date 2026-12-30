@@ -43,6 +43,7 @@ class RRTGraphPlannerCfg:
             RobotStateTransitionCfg
         ] = RobotStateTransitionCfg,
         cost_manager_config_instance_type: Type[RobotCostManagerCfg] = RobotCostManagerCfg,
+        self_collision_check: bool = True,
     ) -> "RRTGraphPlannerCfg":
         """Create geometric RRT resources sharing robot parameters without computing torques."""
         if isinstance(planner, dict):
@@ -60,6 +61,7 @@ class RRTGraphPlannerCfg:
             use_cuda_graph_for_rollout=use_cuda_graph_for_rollout,
             transition_model_config_instance_type=transition_model_config_instance_type,
             cost_manager_config_instance_type=cost_manager_config_instance_type,
+            self_collision_check=self_collision_check,
         )
         # RRT searches geometric paths; TrajOpt validates their time-parameterized dynamics.
         resolved_resources.rollout_config.transition_model_cfg.compute_inverse_dynamics = False

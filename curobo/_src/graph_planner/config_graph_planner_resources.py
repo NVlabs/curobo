@@ -52,6 +52,7 @@ class GraphPlannerResourcesCfg:
         ] = RobotStateTransitionCfg,
         cost_manager_config_instance_type: Type[RobotCostManagerCfg] = RobotCostManagerCfg,
         parameter_overrides: Optional[Dict[str, Any]] = None,
+        self_collision_check: bool = True,
     ) -> "GraphPlannerResourcesCfg":
         """Create graph-planner resources without selecting a planning algorithm."""
         robot_resolved = resolve_config(join_path(get_robot_configs_path(), robot))
@@ -94,6 +95,9 @@ class GraphPlannerResourcesCfg:
             transition_model_config_instance_type=transition_model_config_instance_type,
             cost_manager_config_instance_type=cost_manager_config_instance_type,
         )
+        if not self_collision_check:
+            for cost_cfg in rollout_config.get_cost_manager_configs():
+                cost_cfg.disable_self_collision()
 
         return GraphPlannerResourcesCfg(
             **resource_params,

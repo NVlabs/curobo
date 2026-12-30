@@ -47,6 +47,22 @@ def test_timeopt_default_and_opt_out(
     assert config.trajopt_solver_config.enable_timeopt is (enable_timeopt is None)
 
 
+@pytest.mark.parametrize("algorithm", ["prm", "rrt"])
+def test_self_collision_check_reaches_graph_planner(
+    cuda_device_cfg: DeviceCfg, algorithm: str
+) -> None:
+    """Disable self-collision in the graph planner constraints."""
+    config = MotionPlannerCfg.create(
+        robot="franka.yml",
+        device_cfg=cuda_device_cfg,
+        self_collision_check=False,
+        graph_planner_algorithm=algorithm,
+    )
+    planner = config.prm_graph_planner_config or config.rrt_graph_planner_config
+    constraint_cfg = planner.resources_config.rollout_config.constraint_cfg
+    assert constraint_cfg.self_collision_cfg.weight.max() == 0
+
+
 class TestMotionPlannerCfgDataclassDefinition:
     """Test MotionPlannerCfg dataclass definition."""
 
