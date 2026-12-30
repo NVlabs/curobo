@@ -298,7 +298,9 @@ class Pose(Sequence):
         if self.rotation is not None:
             return self.rotation
         elif self.quaternion is not None:
-            return quaternion_to_matrix(self.quaternion)
+            # The conversion kernel expects a flat batch of quaternions.
+            rotation = quaternion_to_matrix(self.quaternion.reshape(-1, 4))
+            return rotation.reshape(*self.quaternion.shape[:-1], 3, 3)
         else:
             return None
 
