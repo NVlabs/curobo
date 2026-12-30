@@ -226,6 +226,20 @@ class TestMPCSolverCfgCreate:
         assert config.num_seeds == 1
 
     @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
+    def test_self_collision_check_reaches_graph_planner(
+        self, cuda_device_cfg: DeviceCfg
+    ) -> None:
+        """Disable self-collision in the RRT constraints used for graph seeding."""
+        config = MPCSolverCfg.create(
+            robot="franka.yml",
+            device_cfg=cuda_device_cfg,
+            self_collision_check=False,
+            use_graph_seed=True,
+        )
+        resources = config.rrt_graph_planner_config.resources_config
+        assert resources.rollout_config.constraint_cfg.self_collision_cfg.weight.max() == 0
+
+    @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
     def test_create_rejects_non_boolean_graph_seed(self, cuda_device_cfg):
         """Test graph seeding requires an explicit boolean toggle."""
         with pytest.raises(ValueError, match="use_graph_seed must be a boolean"):

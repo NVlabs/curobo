@@ -300,6 +300,7 @@ class MPCSolverCfg:
                 rollout=graph_planner_rollout,
                 transition_model=graph_planner_transition_model,
                 scene_model=None,
+                self_collision_check=self_collision_check,
                 device_cfg=device_cfg,
                 use_cuda_graph_for_rollout=use_cuda_graph,
             )

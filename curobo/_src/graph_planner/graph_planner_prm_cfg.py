@@ -177,6 +177,7 @@ class PRMGraphPlannerCfg:
             transition_model_config_instance_type=transition_model_config_instance_type,
             cost_manager_config_instance_type=cost_manager_config_instance_type,
             parameter_overrides=resource_overrides,
+            self_collision_check=self_collision_check,
         )
 
         return PRMGraphPlannerCfg(
