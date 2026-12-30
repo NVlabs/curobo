@@ -330,6 +330,39 @@ class TestPose:
         pose_vec = pose.get_pose_vector()
         assert pose_vec.shape == (1, 7)
 
+    @pytest.mark.parametrize("indexed", [False, True])
+    def test_matrix_pose_rotation_after_update(self, device_cfg: DeviceCfg, indexed: bool) -> None:
+        """In-place pose updates must keep the matrix and quaternion in agreement."""
+        original = torch.eye(4, **device_cfg.as_torch_dict())
+        pose = Pose.from_matrix(original.repeat(2, 1, 1))
+        target = Pose.from_list([0.1, 0.2, 0.3, 0.5, 0.5, 0.5, 0.5], device_cfg)
+
+        if indexed:
+            pose[1] = target
+        else:
+            pose.copy_(Pose.from_matrix(original).stack(target))
+
+        torch.testing.assert_close(pose.get_rotation()[0], original[:3, :3])
+        torch.testing.assert_close(pose.get_rotation()[1], target.get_rotation()[0])
+        torch.testing.assert_close(pose.get_rotation(), pose.get_matrix()[:, :3, :3])
+
+    @pytest.mark.parametrize("squeezed", [True, False])
+    def test_copy_rotation_preserves_batch_shape(self, device_cfg: DeviceCfg, squeezed: bool) -> None:
+        """Copy a quaternion into a matrix-backed pose with zero or two batch dimensions."""
+        pose = Pose.from_matrix(torch.eye(4, **device_cfg.as_torch_dict()))
+        target = Pose.from_list([0, 0, 0, 0.5, 0.5, 0.5, 0.5], device_cfg)
+        expected = target.get_rotation()
+        if squeezed:
+            pose.squeeze(0)
+            target.squeeze(0)
+        else:
+            pose.unsqueeze(1)
+            target.unsqueeze(1)
+
+        pose.copy_(target)
+
+        torch.testing.assert_close(pose.get_rotation(), expected.reshape_as(pose.rotation))
+
     def test_pose_copy(self, device_cfg):
         """Test copying pose data."""
         position1 = torch.tensor([[1.0, 2.0, 3.0]], **device_cfg.as_torch_dict())

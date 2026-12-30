@@ -206,6 +206,34 @@ def test_local_sweep_bounds_preserve_leaf_queries(
         )
 
 
+def test_sweep_after_copying_obstacle_rotation(cuda_device_cfg: DeviceCfg) -> None:
+    """A reused pose must give the same swept cost as a fresh one after a turn."""
+    init_warp(quiet=True, device_cfg=cuda_device_cfg)
+    scene = _make_scene("cuboid", cuda_device_cfg)
+    device = cuda_device_cfg.device
+    # A quarter turn moves the long axis of the box from y to x.
+    goal = Pose.from_list([0.1, -0.1, 0.0, 0.70710678, 0.0, 0.0, 0.70710678], cuda_device_cfg)
+    query = torch.tensor([0.42, -0.1, 0.0, 0.02], device=device).repeat(1, 3, 1, 1)
+    query[0, :, 0, 1] = torch.tensor([-0.14, -0.1, -0.06], device=device)
+
+    def sweep(pose: Pose) -> torch.Tensor:
+        scene.update_obstacle_pose("target", pose)
+        return scene.get_swept_sphere_distance_raw(
+            query,
+            CollisionBuffer.from_shape(query.shape, cuda_device_cfg),
+            torch.ones(1, device=device),
+            torch.zeros(1, device=device),
+            torch.full((1,), 0.1, device=device),
+        ).clone()
+
+    reused = Pose.from_matrix(torch.eye(4, device=device))
+    assert torch.all(sweep(reused) == 0)
+    expected = sweep(goal)
+    assert torch.all(expected > 0)
+    reused.copy_(goal)
+    torch.testing.assert_close(sweep(reused), expected)
+
+
 def test_offset_mesh_collision_is_not_rejected(cuda_device_cfg: DeviceCfg) -> None:
     """Keep the off-center mesh collision that the cuboid-only prototype discarded."""
     init_warp(quiet=True, device_cfg=cuda_device_cfg)

@@ -298,7 +298,9 @@ class Pose(Sequence):
         if self.rotation is not None:
             return self.rotation
         elif self.quaternion is not None:
-            return quaternion_to_matrix(self.quaternion)
+            # The conversion kernel expects a flat batch of quaternions.
+            rotation = quaternion_to_matrix(self.quaternion.reshape(-1, 4))
+            return rotation.reshape(*self.quaternion.shape[:-1], 3, 3)
         else:
             return None
 
@@ -372,6 +374,8 @@ class Pose(Sequence):
         # idx_vals = list_idx_if_not_none([self.position, self.quaternion], idx)
         self.position[idx] = value.position
         self.quaternion[idx] = value.quaternion
+        if self.rotation is not None:
+            self.rotation[idx] = value.get_rotation()
 
     def __len__(self):
         return self.batch_size
@@ -535,6 +539,8 @@ class Pose(Sequence):
             log_and_raise(
                 f"Copy not possible due to shape mismatch: {pose.position.shape} != {self.position.shape}"
             )
+        if self.rotation is not None:
+            self.rotation.copy_(pose.get_rotation())
         return
 
     @staticmethod
