@@ -32,6 +32,8 @@
 - Fix `AttachmentManager.update` crashing when a single sphere is attached with a pose offset.
 - Turn `torch.compile` off automatically when Triton is not installed (for example on Jetson),
   instead of printing a failure traceback for every compiled function and slowing startup.
+- Fix imports failing with PyTorch 2.16, which removed `torch.jit.script`, when `torch.compile`
+  is off or Triton is not installed.
 - Honor `self_collision_check=False` during solver validation as well as optimization.
 - Preserve omitted URDF link inertials at configured locked positions and retain
   moving mimic branches in the dynamics model. Re-export affected C++ models.

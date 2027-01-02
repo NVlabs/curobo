@@ -148,6 +148,10 @@ def get_torch_jit_decorator(
     elif not only_valid_for_compile:
         if slow_to_compile and not curobo_runtime.torch_compile_slow:
             return empty_decorator
+        # PyTorch 2.16 removed torch.jit.script; these functions also run in eager mode.
+        if not hasattr(torch.jit, "script"):
+            log_info("Could not find torch.jit.script, disabling Torch JIT.")
+            return empty_decorator
         return torch.jit.script
     else:
         return empty_decorator

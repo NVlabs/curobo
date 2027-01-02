@@ -298,6 +298,16 @@ class TestDecorators:
         decorator = get_torch_jit_decorator(force_jit=True)
         assert callable(decorator)
 
+    def test_get_torch_jit_decorator_without_torch_jit_script(self, monkeypatch):
+        """PyTorch 2.16 removed torch.jit.script, so functions stay in eager mode."""
+        # CuRobo
+        from curobo import runtime as curobo_runtime
+
+        monkeypatch.setattr(curobo_runtime, "torch_jit", True)
+        monkeypatch.delattr(torch.jit, "script", raising=False)
+
+        assert get_torch_jit_decorator(force_jit=True) is empty_decorator
+
     def test_get_torch_jit_decorator_only_valid_for_compile(self):
         decorator = get_torch_jit_decorator(only_valid_for_compile=True)
         assert callable(decorator)
