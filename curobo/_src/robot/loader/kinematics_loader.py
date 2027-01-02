@@ -956,7 +956,9 @@ class KinematicsLoader(KinematicsLoaderCfg):
                 # find link index in global map:
                 l_idx = self._name_to_idx_map[j]
                 offset_radius = 0.0
-                if isinstance(collision_sphere_buffer, float):
+                if j in (self.extra_collision_spheres or {}):
+                    pass  # Empty slots: attached objects write radii without this buffer.
+                elif isinstance(collision_sphere_buffer, float):
                     offset_radius = collision_sphere_buffer
                 elif j in collision_sphere_buffer:
                     offset_radius = collision_sphere_buffer[j]
@@ -990,7 +992,7 @@ class KinematicsLoader(KinematicsLoaderCfg):
             collision_link_names=collision_link_names,
             link_name_to_sphere_index=self._name_to_idx_map,
             self_collision_link_pair_ignores=self.self_collision_ignore,
-            self_collision_link_padding=self.self_collision_buffer,
+            self_collision_link_padding=self_collision_buffer,
             all_link_spheres=self._link_spheres_tensor[0],
             link_index_to_sphere_index=self._link_sphere_idx_map,
             device_cfg=self.device_cfg,

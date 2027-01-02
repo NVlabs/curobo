@@ -179,6 +179,36 @@ def test_cspace_only_name_must_be_configured_lock():
         KinematicsLoader(_cpu_loader_cfg(robot_params))
 
 
+@pytest.mark.parametrize("buffer", [0.02, -0.01, {"forearm_link": 0.02}])
+def test_collision_sphere_buffer_does_not_change_self_collision(
+    buffer: float | dict[str, float],
+) -> None:
+    """The world buffer pads the robot spheres but not the self collision radii."""
+    robot_params = load_yaml(join_path(get_robot_configs_path(), "ur10e.yml"))["robot_cfg"][
+        "kinematics"
+    ]
+    # Empty slots for an attached object, which writes its own radii later.
+    robot_params["extra_collision_spheres"] = {"tool0": 2}
+    robot_params["self_collision_buffer"]["tool0"] = 0.03
+
+    radii = []
+    self_collision_radii = []
+    for value in (0.0, buffer):
+        robot_params["collision_sphere_buffer"] = value
+        loader = KinematicsLoader(_cpu_loader_cfg(copy.deepcopy(robot_params)))
+        config = loader.kinematics_config
+        padding = loader.self_collision_config.sphere_padding
+        radii.append(config.link_spheres[0, :, 3])
+        self_collision_radii.append(radii[-1] + padding)
+
+    torch.testing.assert_close(self_collision_radii[1], self_collision_radii[0])
+    forearm = config.get_sphere_index_from_link_name("forearm_link")
+    forearm_buffer = buffer["forearm_link"] if isinstance(buffer, dict) else buffer
+    torch.testing.assert_close(radii[1][forearm], radii[0][forearm] + forearm_buffer)
+    tool = config.get_sphere_index_from_link_name("tool0")
+    torch.testing.assert_close(padding[tool], torch.full((2,), 0.03))
+
+
 def test_collision_pruned_cspace_joints_use_default_lock_positions():
     robot_params = load_yaml(join_path(get_robot_configs_path(), "unitree_g1.yml"))[
         "kinematics"
